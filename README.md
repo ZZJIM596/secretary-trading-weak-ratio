@@ -3,6 +3,7 @@
 **Author:** Cheng Xu (`21896721a@gmail.com`)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653773.svg)](https://doi.org/10.5281/zenodo.25653773)
+[![SSRN](https://img.shields.io/badge/SSRN-Abstract%207868278-003366.svg)](https://ssrn.com/abstract=7868278)
 [![Paper PDF](https://img.shields.io/badge/Paper-PDF%20(20%20pages)-b31b1b.svg)](paper/main.pdf)
 [![Certification](https://img.shields.io/badge/Verification-mpmath.iv%20%2B%20Exact%20%E2%84%9A-2e8b57.svg)](code/certify_bounds.py)
 [![License: MIT / CC BY 4.0](https://img.shields.io/badge/License-MIT%20%2F%20CC%20BY%204.0-blue.svg)](LICENSE)
@@ -71,10 +72,12 @@ python code/certify_bounds.py
 python code/finite_n_and_figures.py
 ```
 
-## Citation
+## Preprints & Citation
 
-- **Concept DOI (all versions):** [`10.5281/zenodo.25653773`](https://doi.org/10.5281/zenodo.25653773)
-- **Version `v1.0.1` DOI:** [`10.5281/zenodo.25653774`](https://doi.org/10.5281/zenodo.25653774) ([Zenodo Record](https://zenodo.org/records/25653774))
+- **Zenodo Concept DOI (all versions):** [`10.5281/zenodo.25653773`](https://doi.org/10.5281/zenodo.25653773)
+- **Zenodo Latest Preprint (`v1.0.2`, inline PDF + archive):** [`10.5281/zenodo.25654868`](https://doi.org/10.5281/zenodo.25654868) ([Zenodo Record](https://zenodo.org/records/25654868))
+- **SSRN Preprint:** [`https://ssrn.com/abstract=7868278`](https://ssrn.com/abstract=7868278)
+- **Left to Solve Problem Page:** [`finance-secretary-trading-weak-ratio`](https://lefttosolve.com/p/finance-secretary-trading-weak-ratio)
 
 ```bibtex
 @misc{xu2026secretary,
@@ -83,6 +86,7 @@ python code/finite_n_and_figures.py
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25653773},
-  url       = {https://doi.org/10.5281/zenodo.25653773}
+  url       = {https://doi.org/10.5281/zenodo.25653773},
+  note      = {Also available on SSRN: https://ssrn.com/abstract=7868278}
 }
 ```

@@ -6,11 +6,21 @@ authors:
   - family-names: "Xu"
     given-names: "Cheng"
     email: "21896721a@gmail.com"
-version: "1.0.1"
+version: "1.0.2"
 date-released: "2026-12-26"
 doi: "10.5281/zenodo.25653773"
-url: "https://zenodo.org/records/25653774"
+url: "https://zenodo.org/records/25654868"
 repository-code: "https://github.com/ZZJIM596/secretary-trading-weak-ratio"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25653773"
+    description: "Zenodo Concept DOI (resolves to latest version)"
+  - type: doi
+    value: "10.5281/zenodo.25654868"
+    description: "Zenodo Version v1.0.2 Preprint DOI (with inline PDF)"
+  - type: url
+    value: "https://ssrn.com/abstract=7868278"
+    description: "SSRN Preprint (Abstract ID 7868278)"
 license: MIT
 keywords:
   - secretary problem

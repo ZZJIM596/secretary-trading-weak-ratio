@@ -46,7 +46,7 @@ This release provides the complete 20-page manuscript (*Exact Asymptotics and Ce
   ```
 - **Comments:**
   ```text
-  20 pages, 4 figures, 5 tables. Accompanied by self-contained Python verification scripts in anc/ certifying all numerical bounds in 24-digit interval arithmetic (mpmath.iv) and exact rational arithmetic (fractions.Fraction). Archived code and data: https://doi.org/10.5281/zenodo.25653773
+  20 pages, 4 figures, 5 tables. Accompanied by self-contained Python verification scripts in anc/ certifying all numerical bounds in 24-digit interval arithmetic (mpmath.iv) and exact rational arithmetic (fractions.Fraction). Archived code and data: https://doi.org/10.5281/zenodo.25653773 ; SSRN: https://ssrn.com/abstract=7868278
   ```
 - **Abstract (plain-text LaTeX ready for arXiv form):**
   ```text
@@ -92,7 +92,7 @@ Manuscript, Zenodo archival DOI (`10.5281/zenodo.25653773`), and reproducible ve
 > 3. **24 位区间算术严格认证（零 ODE/积分误差假设）**：锁定序数竞争比 $1.76716855 \le c^*_{\mathrm{rank}} \le 1.76717123$（区间宽度 $2.68 \times 10^{-6}$，缩小原差距 **99.996%**），并将一般在线算法对所有 $n \ge 1$ 的无条件上界从 `1.83683` 刷新至 `1.76717123`（缩小一般差距 **92.6%**）。
 > 4. **审计发现原论文定理 4.5 的 Ramsey 稀疏性/中项不等式漏洞，并给出精确有理数基数-序数分离反例**：在 $n=5$、$\mathrm{OPT}=\frac{31}{50}X_1+\frac{19}{50}X_2$ 上遍历全部 42 个比值多胞体，纯有理数证明基数算法可达到 $\frac{27889}{40620} > \frac{55}{81}$，否定了多秩线性目标的通用 Ramsey 序数归约。
 >
-> 论文 PDF、完整 LaTeX 源码及可在 2 分钟内一键复现的 Python 认证脚本已全部开源：`https://github.com/ZZJIM596/secretary-trading-weak-ratio`
+> 论文 PDF、完整 LaTeX 源码及可在 2 分钟内一键复现的 Python 认证脚本已全部开源：Zenodo 永久 DOI `https://doi.org/10.5281/zenodo.25653773`（v1.0.2 在线预览 `https://zenodo.org/records/25654868`）· SSRN `https://ssrn.com/abstract=7868278` · GitHub `https://github.com/ZZJIM596/secretary-trading-weak-ratio`
 
 ### English Announcement Copy (X / Mastodon / Mathstodon)
 > New paper + computer-assisted verification suite solving the rank-based weak competitive ratio of zero-price secretary trading (SPVT0, `arXiv:2604.15933`, Left to Solve `finance-secretary-trading-weak-ratio`):
@@ -102,4 +102,4 @@ Manuscript, Zenodo archival DOI (`10.5281/zenodo.25653773`), and reproducible ve
 > - Exact boundary-layer asymptotics: optimal thresholds $1 - t_r^* \sim \frac{A^*}{(1-A^*)r^2}$ ($\alpha^* \approx 1.3035$), adversary support $\{1\} \cup \{k \ge 4\}$ with cubic tail $\mu_k^* \sim C k^{-3}$.
 > - Audit of `arXiv:2604.15933` Thm 4.5 + exact `fractions.Fraction` proof over all 42 ratio polytopes that cardinal beats ordinal on multi-rank linear objectives ($\frac{27889}{40620} > \frac{55}{81}$).
 >
-> Paper & reproducible code: `https://github.com/ZZJIM596/secretary-trading-weak-ratio`
+> Paper & reproducible code: Zenodo DOI `https://doi.org/10.5281/zenodo.25653773` · SSRN `https://ssrn.com/abstract=7868278` · GitHub `https://github.com/ZZJIM596/secretary-trading-weak-ratio`
