@@ -46,7 +46,7 @@ This release provides the complete 20-page manuscript (*Exact Asymptotics and Ce
   ```
 - **Comments:**
   ```text
-  20 pages, 4 figures, 5 tables. Accompanied by self-contained Python verification scripts in anc/ certifying all numerical bounds in 24-digit interval arithmetic (mpmath.iv) and exact rational arithmetic (fractions.Fraction).
+  20 pages, 4 figures, 5 tables. Accompanied by self-contained Python verification scripts in anc/ certifying all numerical bounds in 24-digit interval arithmetic (mpmath.iv) and exact rational arithmetic (fractions.Fraction). Archived code and data: https://doi.org/10.5281/zenodo.25653773
   ```
 - **Abstract (plain-text LaTeX ready for arXiv form):**
   ```text
@@ -74,7 +74,7 @@ We have resolved the rank-based version of SPVT0 (`arXiv:2604.15933`) to six sig
 3. **Audit of Theorem 4.5 of `arXiv:2604.15933` (Important for Formalization):**
    The proof of Theorem 4.5 (p. 16 of `arXiv:2604.15933`) relies on Lemma 3.3's Ramsey subset $V \subset \mathbb{N}$ (which may be arbitrarily sparse so $X'_2/X'_1 \to 0$) and reverses the mediant inequality for two ranks. We further certify in exact rational arithmetic (`fractions.Fraction`) across all 42 ratio polytopes of $\mathbb{R}_{>0}^5$ that scale-invariant cardinal algorithms strictly outperform rank-based algorithms on two-rank linear objectives (`27889/40620 > 55/81` for $n=5$, $\mathrm{OPT} = \frac{31}{50}X_1 + \frac{19}{50}X_2$). Thus, while $c^*_{\mathrm{rank}} = 1.767170 \pm 1.4 \times 10^{-6}$ is now settled, the general value-aware ratio $c^*$ currently stands rigorously in $[2e^2/(e^2+1),\; 1.76717123] \approx [1.761594,\; 1.767171]$, leaving $c^* \stackrel{?}{=} c^*_{\mathrm{rank}}$ as a clean open question.
 
-Manuscript & reproducible verification scripts: `https://github.com/ZZJIM596/secretary-trading-weak-ratio`
+Manuscript, Zenodo archival DOI (`10.5281/zenodo.25653773`), and reproducible verification scripts: https://doi.org/10.5281/zenodo.25653773 · https://github.com/ZZJIM596/secretary-trading-weak-ratio
 ```
 
 ---

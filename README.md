@@ -2,6 +2,7 @@
 
 **Author:** Cheng Xu (`21896721a@gmail.com`)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25653773.svg)](https://doi.org/10.5281/zenodo.25653773)
 [![Paper PDF](https://img.shields.io/badge/Paper-PDF%20(20%20pages)-b31b1b.svg)](paper/main.pdf)
 [![Certification](https://img.shields.io/badge/Verification-mpmath.iv%20%2B%20Exact%20%E2%84%9A-2e8b57.svg)](code/certify_bounds.py)
 [![License: MIT / CC BY 4.0](https://img.shields.io/badge/License-MIT%20%2F%20CC%20BY%204.0-blue.svg)](LICENSE)
@@ -72,11 +73,16 @@ python code/finite_n_and_figures.py
 
 ## Citation
 
+- **Concept DOI (all versions):** [`10.5281/zenodo.25653773`](https://doi.org/10.5281/zenodo.25653773)
+- **Version `v1.0.1` DOI:** [`10.5281/zenodo.25653774`](https://doi.org/10.5281/zenodo.25653774) ([Zenodo Record](https://zenodo.org/records/25653774))
+
 ```bibtex
 @misc{xu2026secretary,
-  author = {Cheng Xu},
-  title  = {Exact Asymptotics and Certified Bounds for the Weak Competitive Ratio of Secretary Trading},
-  year   = {2026},
-  note   = {Manuscript and certified verification suite}
+  author    = {Cheng Xu},
+  title     = {Exact Asymptotics and Certified Bounds for the Weak Competitive Ratio of Secretary Trading},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25653773},
+  url       = {https://doi.org/10.5281/zenodo.25653773}
 }
 ```

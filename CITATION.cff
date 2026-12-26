@@ -6,8 +6,10 @@ authors:
   - family-names: "Xu"
     given-names: "Cheng"
     email: "21896721a@gmail.com"
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-26"
+doi: "10.5281/zenodo.25653773"
+url: "https://zenodo.org/records/25653774"
 repository-code: "https://github.com/ZZJIM596/secretary-trading-weak-ratio"
 license: MIT
 keywords:
