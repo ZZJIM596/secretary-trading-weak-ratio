@@ -1,0 +1,34 @@
+{
+  "title": "Exact Asymptotics and Certified Bounds for the Weak Competitive Ratio of Secretary Trading",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "description": "Complete 20-page research manuscript, vector figures, arXiv submission bundle, and self-contained Python verification suites resolving the rank-based weak competitive ratio of zero-price secretary trading (SPVT0, arXiv:2604.15933) to six significant digits (1.76716855 <= c*_rank <= 1.76717123, bracket width 2.68e-6, certified in 24-digit outward-rounded interval arithmetic via mpmath.iv), unconditionally improving the general upper bound for all n >= 1 from 1.83683 to 1.76717123, establishing exact quadratic-threshold and cubic-adversary boundary-layer asymptotics, auditing Theorem 4.5 of arXiv:2604.15933, and certifying an exact rational cardinal-vs-ordinal separation (27889/40620 > 55/81) across all 42 ratio polytopes of R_{>0}^5.",
+  "creators": [
+    {
+      "name": "Xu, Cheng"
+    }
+  ],
+  "keywords": [
+    "secretary problem",
+    "online bilateral trading",
+    "competitive analysis",
+    "continuous-time linear programming",
+    "Bellman ODE",
+    "interval arithmetic",
+    "computer-assisted proof"
+  ],
+  "license": "mit",
+  "related_identifiers": [
+    {
+      "identifier": "https://arxiv.org/abs/2604.15933",
+      "relation": "references",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://lefttosolve.com/p/finance-secretary-trading-weak-ratio",
+      "relation": "references",
+      "scheme": "url"
+    }
+  ],
+  "notes": "Contact: 21896721a@gmail.com. Includes certified interval-arithmetic and exact rational Python scripts in code/ and compiled PDF in paper/main.pdf."
+}
