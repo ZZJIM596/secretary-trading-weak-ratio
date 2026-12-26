@@ -1,0 +1,35 @@
+{
+  "ordinal": {
+    "exact_fraction": "55/81",
+    "float_value": 0.6790123456790124,
+    "dual_weights": [
+      "31/81",
+      "50/81"
+    ],
+    "q_ord": "10/27",
+    "ratios_k1_to_5": [
+      "55/81",
+      "55/81",
+      "334/405",
+      "739/810",
+      "1/1"
+    ]
+  },
+  "cardinal": {
+    "feasible_polytopes": 42,
+    "infeasible_certified": 0,
+    "cardinal_exact_fraction": "27889/40620",
+    "cardinal_float": 0.6865829640571147,
+    "ordinal_exact_fraction": "55/81",
+    "ordinal_float": 0.6790123456790124,
+    "separation_exact_fraction": "8303/1096740",
+    "separation_float": 0.007570618378102376,
+    "worst_X_normalized": [
+      1.0,
+      0.15,
+      0.0225,
+      0.0,
+      0.0
+    ]
+  }
+}

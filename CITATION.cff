@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this manuscript or its certified verification code, please cite it as below."
+title: "Exact Asymptotics and Certified Bounds for the Weak Competitive Ratio of Secretary Trading"
+type: software
+authors:
+  - family-names: "Xu"
+    given-names: "Cheng"
+    email: "21896721a@gmail.com"
+version: "1.0.0"
+date-released: "2026-12-26"
+repository-code: "https://github.com/ZZJIM596/secretary-trading-weak-ratio"
+license: MIT
+keywords:
+  - secretary problem
+  - online bilateral trading
+  - competitive analysis
+  - continuous-time linear programming
+  - Bellman ODE
+  - interval arithmetic
+  - computer-assisted proof

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# LaTeX intermediate build artifacts (keep main.tex, references.bib, main.bbl, main.pdf)
+paper/*.aux
+paper/*.log
+paper/*.blg
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+paper/*.toc
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

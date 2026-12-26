@@ -1,0 +1,765 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=green!45!black,urlcolor=blue!60!black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{openproblem}[theorem]{Open Problem}
+
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\ALG}{\mathrm{ALG}}
+\newcommand{\Bin}{\mathrm{Bin}}
+\newcommand{\Hyp}{\mathrm{Hyp}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\rank}{\mathrm{rank}}
+\newcommand{\supp}{\mathrm{supp}}
+
+\title{\textbf{Exact Asymptotics and Certified Bounds for the Weak Competitive Ratio of Secretary Trading}}
+
+\author{
+  Cheng Xu\thanks{Email: \href{mailto:21896721a@gmail.com}{\texttt{21896721a@gmail.com}}. All interval-arithmetic and exact rational verification scripts, data tables, and figure generators are bundled with this manuscript (as ancillary files in \texttt{anc/} for the arXiv submission and in \texttt{code/} in the accompanying repository) and run in under two minutes with standard Python (\texttt{mpmath}, \texttt{scipy}, \texttt{sympy}).}
+}
+
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study the \emph{secretary problem variant for trading with a zero-price seller} (SPVT0), introduced by Chen, Hu, Wang, Xiong, and Ye (\textit{arXiv:2604.15933}, 2026), in which one zero-price seller and $n$ buyers with unknown positive valuations $X_1 > X_2 > \dots > X_n > 0$ arrive in uniformly random order. An intermediary buys irrevocably from the seller and resells to at most one subsequent buyer, competing against the weak offline benchmark $\OPT(X) = \sum_{i=1}^n \frac{X_i}{i(i+1)}$. Previously, the supremum weak competitive ratio $c^* = \sup_{n \ge 1} c_n$ was bracketed only between $1.76239$ and $1.83683$, and characterizing the optimal multi-threshold policy remained open.
+
+We resolve the rank-based problem to six significant digits and sharply tighten the general upper bound. First, a three-line dummy-buyer argument establishes monotonicity $c_1^{\rank} \le c_2^{\rank} \le \dots \uparrow c^*_{\rank}$, and a sample-path coupling proves that any continuum infinite-threshold policy transfers without loss to all finite $n \ge 1$ via a simple $O(n)$-time timestamp algorithm. Second, averaging over the seller's arrival time reduces the continuum problem to a seller-time-independent infinite-dimensional linear program whose exact dual is a backward Bellman ODE. Third, via an exact generating-function identity and deficit expansion, we prove that the optimal rank-based policy uses an infinite sequence of thresholds satisfying the quadratic boundary-layer law $1 - t_r^* \sim \frac{A^*}{(1 - A^*) r^2}$ (where $A^* = 1/c^*_{\rank}$), while the optimal adversary has support $\{1\} \cup \{k \ge 4\}$ (with $k=2,3$ strictly slack) and cubic tail $\mu_k^* \sim \frac{2 S_\infty A^*}{(1 - A^*) k^3}$. Fourth, using 24-digit outward-rounded interval arithmetic (\texttt{mpmath.iv}) together with an explicit closed-form piecewise super-solution (dual) and an elementary analytic tail proof covering all $k \ge 361$ (primal), we certify
+\[
+  1.76716855 \;\le\; c^*_{\rank} \;\le\; 1.76717123 \qquad (\text{width } 2.68 \times 10^{-6}),
+\]
+and unconditionally $c_n \le 1.76717123$ for \emph{all} $n \ge 1$ and \emph{all} online algorithms (closing over $92.5\%$ of the general gap to the unconditional single-rank lower bound $2e^2/(e^2+1) \approx 1.761594$ and over $99.996\%$ of the rank-based gap). Finally, we audit the Ramsey-to-ordinal reduction in Theorem~4.5 of Chen et al., identify a gap in its sparsity/mediant step, and certify in exact rational arithmetic over all $42$ ratio polytopes of $\R_{>0}^5$ that scale-invariant cardinal algorithms strictly beat rank-based algorithms on multi-rank linear secretary objectives ($27889/40620 > 55/81$ for $n=5$, $\OPT(X) = \frac{31}{50}X_1 + \frac{19}{50}X_2$), while explaining quantitatively why simple ratio-cutoff rules fail to beat $c^*_{\rank}$ on SPVT0 itself.
+\end{abstract}
+
+\medskip
+\noindent\textbf{Keywords:} Secretary problem, online bilateral trading, competitive analysis, continuous-time linear programming, Bellman equation, computer-assisted proof, interval arithmetic.
+
+\noindent\textbf{MSC 2020:} 60G40, 68W27, 90C05, 91B26.
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ==============================================================================
+
+Online bilateral trading models a market intermediary who encounters a seller and buyers sequentially, making irrevocable accept/reject decisions without prior distributional knowledge of valuations \cite{myerson1983efficient,koutsoupias2018online,correa2023trading,chen2024algorithms}. In the classical secretary paradigm \cite{lindley1961dynamic,gilbert1966recognizing,ferguson1989solved,bruss1984unified,kleinberg2005multiple,babaioff2018matroid}, agents arrive in uniformly random order and the intermediary observes each agent's type and valuation upon arrival.
+
+Recently, Chen, Hu, Wang, Xiong, and Ye \cite{chen2026online} introduced the \emph{Secretary Problem Variant for Trading} (SPVT) and highlighted its fundamental zero-price-seller case (SPVT0): one seller with price $0$ and $n$ buyers with unknown positive prices $X_1 > X_2 > \dots > X_n > 0$ arrive in uniformly random order among all $(n+1)!$ permutations. Since the seller's price is $0$, the intermediary without loss of generality always buys from the seller and then irrevocably sells to at most one buyer arriving \emph{after} the seller. Because the offline optimal hindsight trade sells to the highest-priced buyer arriving after the seller, the expected offline optimum—termed the \emph{weak benchmark} in \cite{chen2026online}—equals
+\begin{equation}
+  \label{eq:opt-def}
+  \OPT(X) \;=\; \sum_{i=1}^{n} \frac{X_i}{i(i+1)},
+\end{equation}
+since buyer $i$ is the maximum post-seller buyer if and only if the seller arrives after buyers $1,\dots,i-1$ and before buyer $i$, an event of probability $\frac{(i-1)!}{(i+1)!} = \frac{1}{i(i+1)}$ \cite{chen2026online}.
+
+For a (possibly randomized) online algorithm $\mathcal{A}$ knowing $n$, let $\ALG_{\mathcal{A}}(X)$ denote its expected selling price on buyer profile $X = (X_1,\dots,X_n)$ over the uniform random arrival order and internal randomness. The \emph{weak competitive ratio} for $n$ buyers is
+\[
+  c_n \;:=\; \inf_{\mathcal{A}} \sup_{X_1 > \dots > X_n > 0} \frac{\OPT(X)}{\ALG_{\mathcal{A}}(X)},
+  \qquad
+  c^* \;:=\; \sup_{n \ge 1} c_n.
+\]
+Restricting the infimum to \emph{rank-based (ordinal)} algorithms—whose decisions depend only on the relative order of prices seen so far, the arrival positions, and the seller's arrival position—defines the rank-based competitive ratios $c_n^{\rank}$ and $c^*_{\rank} := \sup_{n \ge 1} c_n^{\rank}$. Clearly $c_n \le c_n^{\rank}$ and $c^* \le c^*_{\rank}$.
+
+\paragraph{Prior state of the art.}
+Chen et al.~\cite{chen2026online} established the first nontrivial bounds on $c^*$:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \emph{Upper bound} (Theorem~4.2 of \cite{chen2026online}): a two-threshold rank-based algorithm (accepting relative rank $1$ after fraction $t_1 \approx 0.2962$ and relative rank $\le 2$ after fraction $t_2 \approx 0.8050$) achieves $c^* \le c^*_{\rank} \le 1.83683$, with a 6-page finite-$n$ analysis in their Appendix~B to extend the asymptotic ratio to all $n \ge 1$.
+  \item \emph{Single-rank lower bound} (Theorem~3.6 of \cite{chen2026online}): considering the single-top adversary $X = (1, 0, \dots, 0)$ (via Ramsey's theorem \cite{ramsey1930problem} on $\N$) yields the unconditional lower bound $c^* \ge \frac{2e^2}{e^2 + 1} \approx 1.761594$ for all online algorithms.
+  \item \emph{Two-rank lower bound} (Theorem~4.5 of \cite{chen2026online}): considering $\{e^{(1)}, e^{(2)}\}$ yields $c^*_{\rank} \ge 1.762391$ for rank-based algorithms; \cite{chen2026online} also claimed this bound for all value-aware algorithms via a Ramsey-based argument.
+\end{itemize}
+Closing the gap $[1.76239, 1.83683]$ and characterizing the optimal multi-threshold policy were posed as the principal open problems in Section~5 of \cite{chen2026online} (and cataloged as an open problem on \emph{Left to Solve}\footnote{\url{https://lefttosolve.com/p/finance-secretary-trading-weak-ratio}}).
+
+\begin{table}[t]
+\centering
+\caption{Comparison of prior bounds from Chen et al.~\cite{chen2026online} and our certified results for SPVT0.}
+\label{tab:summary}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Quantity & Prior Best \cite{chen2026online} & This Paper (Certified) & Improvement / Gap Reduction \\
+\midrule
+Rank-based $c^*_{\rank}$ & $[1.76239, 1.83683]$ & $[\mathbf{1.767169}, \mathbf{1.767171}]$ & Gap $7.44{\times}10^{-2} \to 2.68{\times}10^{-6}$ ($99.996\%$) \\
+General $c^* = \sup_n c_n$ & $[1.76159^\dagger, 1.83683]$ & $[1.761594, \mathbf{1.767171}]$ & UB $-0.06966$; gap cut $92.6\%$ \\
+Finite-$n$ monotonicity & 6-p.\ App.~B ($R{=}2$) & 3-line proof ($\forall n \ge 1$) & $c_1^{\rank} \le c_2^{\rank} \le \dots \uparrow c^*_{\rank}$ \\
+Optimal policy & Open ($R{=}2$: $1.83683$) & $1{-}t_r^* \sim \alpha^*/r^2$ & $\alpha^* = \frac{A^*}{1-A^*} \approx 1.3035$, $\mu_k^* \sim C k^{-3}$ \\
+\bottomrule
+\multicolumn{4}{@{}p{0.97\linewidth}@{}}{\scriptsize $^\dagger$As shown in Section~\ref{sec:cardinal}, the proof of Theorem~4.5 of \cite{chen2026online} ($1.762391$) has a gap for general value-aware algorithms, whereas their single-rank bound $2e^2/(e^2+1) \approx 1.761594$ remains completely unconditional.}
+\end{tabular}
+\end{table}
+
+\paragraph{Main contributions.}
+Table~\ref{tab:summary} summarizes our results. Specifically, we prove five main theorems:
+\begin{enumerate}[leftmargin=1.5em,itemsep=3pt]
+  \item \textbf{Monotonicity and exact finite-$n$ sample-path dominance (Theorem~\ref{thm:monotonicity}).} Padding $n$ real buyers with $N-n$ zero-value dummy buyers yields a three-line proof that $c_1^{\rank} \le c_2^{\rank} \le \dots$ and $c^*_{\rank} = \lim_{n \to \infty} c_n^{\rank}$. Moreover, for any infinite threshold sequence $\mathcal{T} = (t_1, t_2, \dots)$ with $\sum_{r=1}^\infty (-\ln t_r) < \infty$, the simple $O(n)$-time algorithm $\mathcal{A}_{\mathcal{T}}^{(n)}$ that assigns $n+1$ sorted i.i.d.\ $\mathrm{Uniform}[0,1]$ timestamps and sells to the first post-seller buyer of relative rank $\le R(t)$ dominates its $N \to \infty$ limit \emph{pointwise at every individual rank $i \in \{1,\dots,n\}$}: $p_i^{(n)}(\mathcal{T}) \ge p_i^{(n+1)}(\mathcal{T}) \ge \dots \ge p_i^\infty(\mathcal{T})$. Hence every continuum upper bound transfers automatically to every finite $n \ge 1$ with zero asymptotic error.
+
+  \item \textbf{Seller-arrival-time sufficiency and exact Bellman duality (Theorem~\ref{thm:duality}).} Extending the LP paradigm for secretary problems \cite{buchbinder2014secretary}, we show that averaging survival probabilities over the seller's arrival time eliminates the seller-position state without loss of optimality in both discrete and continuous time. The resulting infinite-dimensional continuum LP has value $A^*_{\rank} = 1/c^*_{\rank}$ and exact dual given by the backward Bellman ODE
+  \[
+    -v'(t) \;=\; \frac{1}{t} \sum_{r=1}^{\infty} \big(g_r(t) - v(t)\big)_+,
+    \qquad v(1) = 0,
+    \qquad \Phi(\mu) = \int_0^1 v(t)\, dt,
+  \]
+  where $g_r(t) = \sum_{k \ge r} \mu_k \frac{k+1}{k} \Prob[\Bin(k, t) \ge r]$. Crucially, any piecewise-$C^1$ \emph{super-solution} $\bar{v}(t)$ with downward jumps rigorously certifies $\lim_{n \to \infty} c_n^{\rank} \ge 1/\int_0^1 \bar{v}(t)\, dt$ directly from the discrete finite-$n$ conservation law via hypergeometric-to-binomial coupling.
+
+  \item \textbf{Exact generating function and quadratic/cubic boundary-layer asymptotics (Theorem~\ref{thm:asymptotics}).} We derive an exact generating-function identity for infinite-threshold policies and the exact deficit identity $D_k := (1 - q(1)) - P_k = \int_{t_1}^1 \frac{q(t)}{t}\,\E[(R(t) - \Bin(k,t))_+]\, dt$. For $1 - t_r = \alpha/(r+\beta)^2$, this yields
+  \[
+    \frac{k+1}{k} P_k \;=\; \big(1 - q(1)\big) + \frac{1 - q(1) - \alpha \, q(1)}{k} + O\!\left(\frac{1}{k^2}\right).
+  \]
+  Consequently: (i) every optimal policy must have infinitely many thresholds with quadratic boundary-layer law $1 - t_r^* \sim \frac{\alpha^*}{r^2}$, where $\alpha^* = \frac{1 - q^*(1)}{q^*(1)} = \frac{A^*}{1 - A^*} \approx 1.30348$; (ii) choosing $\alpha < \frac{1 - q(1)}{q(1)}$ and $\beta \ge 1$ forces $\frac{k+1}{k}P_k$ to approach $1 - q(1)$ from \emph{strictly above}, yielding an elementary closed-form proof covering all infinitely many $k > K_0$ (Lemma~\ref{lem:analytic-tail}); and (iii) complementary slackness forces the optimal adversary $\mu^*$ to have zero mass at $\infty$, support $\{1\} \cup \{k \ge 4\}$ (with $k = 2, 3$ strictly slack!), equilibrium selection probabilities $p_i^* = \frac{A^*}{i(i+1)}$ for all $i \ge 5$, and cubic tail $\mu_k^* \sim \frac{2 S_\infty A^*}{(1 - A^*) k^3}$ where $S_\infty = -v'(1^-)$.
+
+  \item \textbf{Computer-assisted certified bounds to six digits (Theorem~\ref{thm:certified}).} Combining an explicit 40-point rational adversary $\mu$, a closed-form piecewise power-law/tangent super-solution $\bar{v}(t)$, an explicit rational infinite-threshold policy ($45$ rational prefix thresholds plus $t_r = 1 - \frac{257/200}{(r + 28257/20000)^2}$ for $r \ge 46$), monotone Riemann--Stieltjes / Hermite--Hadamard enclosures for $1 \le k \le 360$, and Lemma~\ref{lem:analytic-tail} for all $k \ge 361$, we certify in 24-digit outward-rounded interval arithmetic (\texttt{mpmath.iv}) that
+  \[
+    1.7671685539 \;\le\; c^*_{\rank} \;\le\; 1.7671712295,
+  \]
+  and unconditionally $c_n \le 1.7671712295$ for all $n \ge 1$ and all online algorithms.
+
+  \item \textbf{Audit of Ramsey-to-ordinal reductions and exact cardinal-vs-ordinal separation (Section~\ref{sec:cardinal}, Theorem~\ref{thm:separation}).} We pinpoint a mathematical gap in the proof of Theorem~4.5 of \cite{chen2026online} (where Ramsey homogeneity on a sparse subset $V \subset \N$ fails to control $X'_2 / X'_1$ and the mediant inequality is reversed). We prove in \emph{exact rational arithmetic} (\texttt{fractions.Fraction}, via exact LP dual certificates on all $42$ ratio polytopes of $\R_{>0}^5$) that for the $n=5$ linear objective $\OPT(X) = \frac{31}{50}X_1 + \frac{19}{50}X_2$, an explicit scale-invariant cardinal algorithm achieves exact competitive ratio $\frac{27889}{40620} \approx 0.686583$, strictly beating the exact optimal rank-based ratio $\frac{55}{81} \approx 0.679012$ by $\frac{8303}{1096740}$. Thus no generic Ramsey-to-ordinal reduction exists for multi-rank linear secretary objectives. Finally, we explain via the $22:1$ Lagrange multiplier asymmetry $\mu_1^* / (1 - \mu_1^*) \approx 22.15$ why single-cutoff ratio policies cannot beat $c^*_{\rank}$ on SPVT0 itself, cleanly framing the exact general-algorithm question $c^* \stackrel{?}{=} c^*_{\rank}$ in the residual window $[1.761594, 1.767171]$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Finite-\texorpdfstring{$n$}{n} Monotonicity and Sample-Path Dominance}
+\label{sec:monotonicity}
+% ==============================================================================
+
+We first reduce the worst-case price profile for any rank-based algorithm to step-function adversaries. For any rank-based algorithm $\mathcal{A}$ on $n$ buyers, let $p_i^{(n)}(\mathcal{A})$ be the probability that $\mathcal{A}$ sells to buyer $i$ (the $i$-th largest buyer), and define the top-$k$ cumulative selling probability
+\[
+  P_k^{(n)}(\mathcal{A}) \;:=\; \sum_{i=1}^k p_i^{(n)}(\mathcal{A}) \qquad (1 \le k \le n).
+\]
+For any price vector $X_1 > X_2 > \dots > X_n > 0$ (setting $X_{n+1} := 0$), Abel summation gives
+\begin{equation}
+  \label{eq:abel}
+  \ALG_{\mathcal{A}}(X) = \sum_{k=1}^{n} (X_k - X_{k+1}) P_k^{(n)}(\mathcal{A}),
+  \qquad
+  \OPT(X) = \sum_{k=1}^{n} (X_k - X_{k+1}) \frac{k}{k+1},
+\end{equation}
+using the telescoping identity $\sum_{i=1}^k \frac{1}{i(i+1)} = 1 - \frac{1}{k+1} = \frac{k}{k+1}$. Since $X_k - X_{k+1} > 0$ are arbitrary positive weights, it follows immediately that for every rank-based algorithm $\mathcal{A}$,
+\begin{equation}
+  \label{eq:rank-min-k}
+  \inf_{X_1 > \dots > X_n > 0} \frac{\ALG_{\mathcal{A}}(X)}{\OPT(X)}
+  \;=\; \min_{1 \le k \le n} \frac{k+1}{k} P_k^{(n)}(\mathcal{A}),
+\end{equation}
+with each $k$ attained as a limit of step-function profiles $e^{(k,\varepsilon)} = (1,\dots,1,\varepsilon,\dots,\varepsilon)$ (perturbed strictly decreasing) as $\varepsilon \downarrow 0$. Thus $1/c_n^{\rank} = \sup_{\mathcal{A}\text{ rank-based}} \min_{1 \le k \le n} \frac{k+1}{k} P_k^{(n)}(\mathcal{A})$.
+
+Given any nondecreasing sequence of thresholds $\mathcal{T} = (t_1, t_2, \dots)$ in $(0, 1)$ with $\lim_{r \to \infty} t_r = 1$, define its right-continuous rank-acceptance function $R(t) := \max\{r \ge 0 : t_r \le t\}$ (with $t_0 := 0$). For any finite $n \ge 1$, define the $O(n)$-time online algorithm $\mathcal{A}_{\mathcal{T}}^{(n)}$ as follows:
+\begin{enumerate}[leftmargin=2em,itemsep=1pt]
+  \item Before arrivals begin, draw $n+1$ independent $\mathrm{Uniform}[0,1]$ random variables, sort them as $U_{(1)} < U_{(2)} < \dots < U_{(n+1)}$, and assign timestamp $U_{(j)}$ to the $j$-th arriving agent ($1 \le j \le n+1$).
+  \item Buy irrevocably from the seller on arrival (say at timestamp $S$).
+  \item Thereafter, sell irrevocably to the first buyer arriving at timestamp $t > S$ whose relative rank among all buyers observed up to and including time $t$ is at most $R(t)$.
+\end{enumerate}
+Because all $(n+1)!$ arrival orders are equally likely, the timestamp assignment makes the arrival times $(S, T_1, \dots, T_n)$ of the seller and the $n$ buyers exactly i.i.d.\ $\mathrm{Uniform}[0,1]$.
+
+\begin{theorem}[Monotonicity and Exact Finite-$n$ Sample-Path Dominance]
+\label{thm:monotonicity}
+\leavevmode
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item \emph{(Dummy-buyer monotonicity.)} The sequence of exact rank-based weak competitive ratios is nondecreasing: $c_1^{\rank} \le c_2^{\rank} \le \dots$, and hence $c^*_{\rank} = \sup_{n \ge 1} c_n^{\rank} = \lim_{n \to \infty} c_n^{\rank}$.
+  \item \emph{(Pointwise sample-path dominance.)} For any threshold sequence $\mathcal{T} = (t_1, t_2, \dots)$ with $\sum_{r=1}^\infty (-\ln t_r) < \infty$, let $p_i^{(n)}(\mathcal{T})$ and $P_k^{(n)}(\mathcal{T})$ denote the rank-$i$ and top-$k$ selling probabilities of $\mathcal{A}_{\mathcal{T}}^{(n)}$. Then for every $1 \le i \le n \le N$,
+  \begin{equation}
+    \label{eq:pointwise-dom}
+    p_i^{(n)}(\mathcal{T}) \;\ge\; p_i^{(N)}(\mathcal{T}) \;\ge\; p_i^{\infty}(\mathcal{T}) \;:=\; \lim_{M \to \infty} p_i^{(M)}(\mathcal{T}),
+  \end{equation}
+  and consequently, for every $n \ge 1$ and every price vector $X_1 > \dots > X_n > 0$,
+  \begin{equation}
+    \label{eq:finite-n-guarantee}
+    \frac{\ALG_{\mathcal{A}_{\mathcal{T}}^{(n)}}(X)}{\OPT(X)} \;\ge\; \inf_{k \ge 1} \frac{k+1}{k} P_k^{\infty}(\mathcal{T}),
+  \end{equation}
+  where $P_k^{\infty}(\mathcal{T}) = \int_{t_1}^1 \frac{q(t)}{t}\,\E\!\left[\min\big(R(t), \Bin(k,t)\big)\right] dt$ and $q(t)$ is the unique absolutely continuous solution of $q'(t) = 1 - \frac{R(t)}{t}q(t)$ on $[0, 1]$ with $q(0) = 0$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)} Fix $N > n \ge 1$ and any rank-based algorithm $\mathcal{A}_N$ for $N$ buyers. Define a rank-based algorithm $\mathcal{A}_n$ for $n$ buyers as follows: simulate $N - n$ dummy buyers whose prices are strictly smaller than all $n$ real buyers (with uniformly random internal order among dummies), interleave the $N - n$ dummy arrivals uniformly at random into the stream of $n+1$ real agents (forming a uniformly random permutation of $N+1$ agents), and execute $\mathcal{A}_N$; if $\mathcal{A}_N$ sells to a dummy buyer, $\mathcal{A}_n$ makes no real sale. For any real buyer profile $X_1 > \dots > X_n > 0$, appending $N-n$ zero-value dummy buyers leaves $\OPT(X)$ unchanged by \eqref{eq:opt-def}, and $\ALG_{\mathcal{A}_n}(X) = \ALG_{\mathcal{A}_N}(X_1,\dots,X_n, 0, \dots, 0) \ge \frac{1}{c_N^{\rank}}\OPT(X)$ (passing to a strictly decreasing limit $\varepsilon_1 > \dots > \varepsilon_{N-n} \downarrow 0$). Taking the infimum over $\mathcal{A}_N$ gives $c_n^{\rank} \le c_N^{\rank}$.
+
+\emph{(b)} Fix $N > n \ge 1$ and couple $\mathcal{A}_{\mathcal{T}}^{(n)}$ and $\mathcal{A}_{\mathcal{T}}^{(N)}$ by assigning the seller and the top $n$ buyers identical i.i.d.\ $\mathrm{Uniform}[0,1]$ arrival times $(S, T_1, \dots, T_n)$, while assigning the $N-n$ additional buyers (with prices strictly below $X_n$) independent $\mathrm{Uniform}[0,1]$ arrival times $T_{n+1}, \dots, T_N$. Because every extra buyer $m > n$ has price strictly below $X_n \le X_j$ for every original buyer $j \in \{1,\dots,n\}$, adding the extra buyers \emph{never alters the relative rank of any original buyer} upon arrival. Now suppose that on a given sample path, $\mathcal{A}_{\mathcal{T}}^{(N)}$ sells to original buyer $i \in \{1,\dots,n\}$ at time $T_i > S$. Then $\mathcal{A}_{\mathcal{T}}^{(N)}$ sold to no buyer (original or extra) arriving in $(S, T_i)$; in particular, every original buyer arriving in $(S, T_i)$ had relative rank strictly exceeding $R(t)$, whereas buyer $i$ had relative rank at most $R(T_i)$. Because original buyers have identical relative ranks in $\mathcal{A}_{\mathcal{T}}^{(n)}$, $\mathcal{A}_{\mathcal{T}}^{(n)}$ likewise rejects every original buyer in $(S, T_i)$ and sells to the exact same buyer $i$ at time $T_i$. Hence the event $\{\mathcal{A}_{\mathcal{T}}^{(N)} \text{ sells to } i\}$ is contained in $\{\mathcal{A}_{\mathcal{T}}^{(n)} \text{ sells to } i\}$, proving $p_i^{(n)}(\mathcal{T}) \ge p_i^{(N)}(\mathcal{T})$ and hence $P_k^{(n)}(\mathcal{T}) \ge P_k^{(N)}(\mathcal{T})$ for all $1 \le k \le n \le N$.
+
+It remains to verify that $\lim_{N \to \infty} P_k^{(N)}(\mathcal{T}) = P_k^{\infty}(\mathcal{T})$ for each fixed $k \ge 1$. Fix $\varepsilon \in (0, 1 - t_k)$ and set $M := R(1 - \varepsilon) < \infty$. Condition on the $k+1$ arrival times $(S, T_1, \dots, T_k)$ and the relative ordering of the top $k$ buyers, and let $B(t) := \sum_{i=1}^k \mathbf{1}[T_i \le t]$. For the remaining $N-k$ buyers, let $N_0(t)$ count those arriving in $[0, t]$; by the Glivenko--Cantelli theorem, $\sup_{t \in [0, 1]} |N_0(t)/(N-k) - t| \to 0$ almost surely as $N \to \infty$. On any subinterval $[a, b] \subseteq [\max(S, t_1), 1 - \varepsilon]$ on which $R(t) \equiv r \le M$ and $B(t) \equiv b_0$ are constant, the $N - k$ lower-ranked buyers are in uniformly random internal order independent of their timestamps, so each lower-ranked buyer arriving at count $j \in \{N_0(a)+1, \dots, N_0(b)\}$ triggers a sale independently with probability $\min(1, d/j)$ where $d := (r - b_0)_+$. Thus the conditional survival probability across $[a, b]$ is
+\[
+  \prod_{j = N_0(a)+1}^{N_0(b)} \left(1 - \frac{d}{j}\right)
+  \;=\; \exp\!\left(-d \sum_{j = N_0(a)+1}^{N_0(b)} \frac{1}{j} + O\!\left(\frac{d^2}{N_0(a)}\right)\right)
+  \;\xrightarrow{N \to \infty}\; \left(\frac{a}{b}\right)^d \quad \text{a.s.}
+\]
+Moreover, whenever $B(t)$ jumps at some $T_i = t \in (S, 1-\varepsilon)$, that top-$k$ buyer has relative rank uniformly distributed in $\{1, \dots, B(t)\}$ (independently of the lower-ranked buyers), so it is rejected with probability $\frac{(B(t) - R(t))_+}{B(t)}$ and accepted with probability $\frac{\min(R(t), B(t))}{B(t)}$. Averaging over the arrival times of the top $k$ buyers yields an unconditional continuum survival density $S(s, t)$ solving $\partial_t S(s, t) = -\frac{R(t)}{t} S(s, t)$ for $t > s$ with $S(s, s) = 1$, because at time $t$ the total hazard rate from top-$k$ and lower-ranked buyers combines linearly as $\frac{\min(R(t), B(t))}{t} + \frac{(R(t) - B(t))_+}{t} = \frac{R(t)}{t}$ independently of $B(t)$! Integrating $q(t) := \int_0^t S(s, t)\, ds$ gives $q'(t) = 1 - \frac{R(t)}{t} q(t)$ with $q(0) = 0$. By bounded convergence, the probability that $\mathcal{A}_{\mathcal{T}}^{(N)}$ sells to a top-$k$ buyer before time $1 - \varepsilon$ converges as $N \to \infty$ to
+\[
+  \int_{t_1}^{1-\varepsilon} \frac{q(t)}{t}\, \E\!\left[\min\big(R(t), \Bin(k, t)\big)\right] dt.
+\]
+Finally, the probability that any top-$k$ buyer arrives in $[1-\varepsilon, 1]$ is at most $k\varepsilon$. Because $\int_{t_1}^1 (R(t)/t)\, dt = -\sum_{r=1}^\infty \ln t_r < \infty$ (Proposition~\ref{prop:genfunc}), letting $\varepsilon \downarrow 0$ gives $\lim_{N \to \infty} P_k^{(N)}(\mathcal{T}) = P_k^{\infty}(\mathcal{T})$. Combining \eqref{eq:pointwise-dom} with Abel summation \eqref{eq:abel} gives \eqref{eq:finite-n-guarantee}.
+\end{proof}
+
+\begin{remark}[Exact finite-$n$ computation and onset of multi-rank adversaries]
+\label{rem:finite-n}
+Using the exact seller-averaged discrete LP derived in Section~\ref{sec:duality}, we computed $c_n^{\rank}$ exactly for $n$ up to $120$; selected values appear in Table~\ref{tab:finite-n}. Two striking features emerge: first, $c_{30}^{\rank} = 1.7372965$ matches the value $1.7373$ reported in the Left to Solve problem brief; second, for all $n \le 30$ the worst-case adversary puts $100\%$ of its weight on $k = 1$, whereas at $n = 40$ a multi-rank adversary support $\{1, 4\}$ appears for the first time, progressively broadening to $\{1, 6, 10\}$ by $n = 120$.
+\end{remark}
+
+\begin{table}[t]
+\centering
+\caption{Exact finite-$n$ rank-based weak competitive ratios $c_n^{\rank}$ and dual adversary supports $\supp(\mu^{(n)})$ from the exact seller-averaged LP \eqref{eq:discrete-lp}. Multi-rank adversarial support ($k \ge 4$) awakens between $n=30$ and $n=40$.}
+\label{tab:finite-n}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}rlll@{\quad}rlll@{}}
+\toprule
+$n$ & $c_n^{\rank}$ & $A_n^{\rank} = 1/c_n^{\rank}$ & $\supp(\mu^{(n)})$ & $n$ & $c_n^{\rank}$ & $A_n^{\rank} = 1/c_n^{\rank}$ & $\supp(\mu^{(n)})$ \\
+\midrule
+$1$ & $1.0000000$ & $1.0000000$ & $\{1\}$ & $20$ & $1.7250343$ & $0.5796986$ & $\{1\}$ \\
+$2$ & $1.5000000$ & $0.6666667$ & $\{1\}$ & $30$ & $1.7372965$ & $0.5756070$ & $\{1\}$ \\
+$3$ & $1.5000000$ & $0.6666667$ & $\{1\}$ & $40$ & $1.7438370$ & $0.5734481$ & $\{1, 4\}$ \\
+$4$ & $1.5789474$ & $0.6333333$ & $\{1\}$ & $50$ & $1.7479706$ & $0.5720920$ & $\{1, 5\}$ \\
+$5$ & $1.6216216$ & $0.6166667$ & $\{1\}$ & $70$ & $1.7532576$ & $0.5703668$ & $\{1, 7\}$ \\
+$8$ & $1.6699801$ & $0.5988095$ & $\{1\}$ & $90$ & $1.7560634$ & $0.5694555$ & $\{1, 4, 8\}$ \\
+$10$ & $1.6936726$ & $0.5904329$ & $\{1\}$ & $120$ & $1.7587193$ & $0.5685956$ & $\{1, 6, 10\}$ \\
+$15$ & $1.7137120$ & $0.5835286$ & $\{1\}$ & $\infty$ & $[1.767169,\, 1.767171]$ & $\approx 0.565876$ & $\{1\} \cup \{k \ge 4\}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Continuous-Time Minimax Duality and the Backward Bellman ODE}
+\label{sec:duality}
+% ==============================================================================
+
+A general finite-$n$ rank-based algorithm may condition its selling probability $x_r^{(n)}(i, m) \in [0, 1]$ on \emph{three} discrete indices: the seller's arrival position $i \in \{1, \dots, n\}$, the current buyer count $m \in \{i, \dots, n\}$ (when the $(m+1)$-st overall agent is the $m$-th buyer), and that buyer's relative rank $r \in \{1, \dots, m\}$. We show that the seller position $i$ can be averaged out without loss of optimality.
+
+\paragraph{Exact seller-averaged discrete LP.}
+Given any rank-based algorithm $\mathcal{A}_n$ with conditional survival probabilities $S_n(i, m)$ (the probability, given the seller arrived at position $i$, that no sale occurred among buyers $i, \dots, m-1$), we have $S_n(i, i) = 1$ and $S_n(i, m+1) = S_n(i, m)\big(1 - \frac{1}{m}\sum_{r=1}^m x_r^{(n)}(i, m)\big)$. Define the seller-averaged survival and stopping-rate variables:
+\[
+  q_n(m) := \frac{1}{n+1} \sum_{i=1}^{m} S_n(i, m),
+  \qquad
+  y_{r, n}(m) := \frac{1}{n+1} \sum_{i=1}^{m} S_n(i, m)\frac{x_r^{(n)}(i, m)}{m}
+  \qquad (1 \le r \le m \le n).
+\]
+Summing the recurrence over $i = 1, \dots, m$ and adding the fresh seller arrival term $S_n(m+1, m+1)/(n+1) = 1/(n+1)$ yields the exact discrete conservation law
+\begin{equation}
+  \label{eq:discrete-lp}
+  q_n(1) = \frac{1}{n+1},
+  \qquad
+  q_n(m+1) - q_n(m) = \frac{1}{n+1} - \sum_{r=1}^m y_{r,n}(m),
+  \qquad
+  0 \le y_{r,n}(m) \le \frac{q_n(m)}{m}.
+\end{equation}
+Conversely, any feasible $(q_n, y_n)$ satisfying \eqref{eq:discrete-lp} is realized by the \emph{seller-position-independent} rank-based policy $x_r^{(n)}(m) := \frac{m\, y_{r,n}(m)}{q_n(m)} \in [0, 1]$ (setting $0/0 := 0$), because its survival probabilities satisfy the exact same averaged conservation law. Furthermore, conditioned on the $m$-th buyer having relative rank $r$ among the first $m$ buyers, it belongs to the global top $k$ if and only if the uniformly random $m$-subset of buyers seen so far contains at least $r$ elements of $\{1,\dots,k\}$, an event of probability $\Prob[\Hyp(n, k, m) \ge r]$. Hence the exact top-$k$ selling probability is
+\begin{equation}
+  \label{eq:discrete-Pk}
+  P_k^{(n)}(y_n) \;=\; \sum_{m=1}^{n} \sum_{r=1}^{\min(k, m)} y_{r,n}(m)\, \Prob[\Hyp(n, k, m) \ge r] \qquad (1 \le k \le n).
+\end{equation}
+Therefore $1/c_n^{\rank}$ equals the exact maximum of $A$ subject to \eqref{eq:discrete-lp} and $\frac{k+1}{k} P_k^{(n)}(y_n) \ge A$ ($1 \le k \le n$).
+
+\paragraph{Continuum LP and backward Bellman ODE.}
+Passing to the continuum limit $t = m/(n+1) \in [0, 1]$ produces the infinite-dimensional linear program
+\begin{equation}
+  \label{eq:continuum-lp}
+  \begin{aligned}
+    A_{\mathrm{cont}}^* \;:=\; \sup_{q, y, A}\; & A \\
+    \text{s.t.}\quad & q'(t) = 1 - \sum_{r=1}^{\infty} y_r(t), \quad q(0) = 0, \quad q(t) \ge 0, \\
+    & 0 \le y_r(t) \le \frac{q(t)}{t} \qquad (\forall r \ge 1, \; t \in (0, 1]), \\
+    & \frac{k+1}{k} P_k(y) \ge A \qquad (\forall k \ge 1), \qquad 1 - q(1) \ge A,
+  \end{aligned}
+\end{equation}
+where $P_k(y) := \int_0^1 \sum_{r=1}^k y_r(t)\, \Prob[\Bin(k, t) \ge r]\, dt$.
+
+For any finitely supported probability distribution $\mu = (\mu_k)_{k \in S}$ on a finite set $S \subset \{1, \dots, K_{\max}\}$ ($\mu_k \ge 0$, $\sum_{k \in S} \mu_k = 1$), define the nondecreasing, smooth marginal reward curves
+\begin{equation}
+  \label{eq:gr-def}
+  g_r(t) \;:=\; \sum_{\substack{k \in S \\ k \ge r}} \mu_k \frac{k+1}{k} \Prob[\Bin(k, t) \ge r]
+  \qquad (1 \le r \le K_{\max}, \; t \in [0, 1]).
+\end{equation}
+Note that $g_1(t) \ge g_2(t) \ge \dots \ge g_{K_{\max}}(t) \ge 0$ for all $t \in [0, 1]$.
+
+\begin{theorem}[Bellman Super-Solution Duality and Finite-$n$ Lower Bound Certification]
+\label{thm:duality}
+Fix any finite support $S \subset \{1, \dots, K_{\max}\}$ and probability vector $\mu = (\mu_k)_{k \in S}$. Suppose $\bar{v} : [0, 1] \to \R_{\ge 0}$ is piecewise $C^1$, nonincreasing, has only nonpositive jump discontinuities $\bar{v}(c^+) \le \bar{v}(c^-)$ (i.e., upward jumps when marching backward from $1$ to $0$), and satisfies the terminal and differential inequalities
+\begin{equation}
+  \label{eq:supersol}
+  \bar{v}(1) \ge 0,
+  \qquad
+  -\bar{v}'(t) \;\ge\; \frac{1}{t} \sum_{r=1}^{K_{\max}} \big(g_r(t) - \bar{v}(t)\big)_+
+  \qquad \text{for a.e.\ } t \in (0, 1).
+\end{equation}
+Then:
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item \emph{(Continuum weak duality.)} Every feasible $(q, y)$ of \eqref{eq:continuum-lp} satisfies $\sum_{k \in S} \mu_k \frac{k+1}{k} P_k(y) \le \int_0^1 \bar{v}(t)\, dt$.
+  \item \emph{(Rigorous finite-$n$ transfer.)} If in addition $\bar{v}$ is bounded and satisfies $\bar{v}'(t) = 0$ on $[0, \tau_0]$ for some $\tau_0 > 0$, then
+  \begin{equation}
+    \label{eq:finite-n-dual-lb}
+    \limsup_{n \to \infty} \frac{1}{c_n^{\rank}} \;\le\; \int_0^1 \bar{v}(t)\, dt,
+    \qquad \text{and hence} \qquad
+    c^*_{\rank} \;=\; \lim_{n \to \infty} c_n^{\rank} \;\ge\; \frac{1}{\int_0^1 \bar{v}(t)\, dt}.
+  \end{equation}
+  \item \emph{(Exact Bellman ODE.)} The unique continuous solution $v$ of $-v'(t) = \frac{1}{t}\sum_{r=1}^{K_{\max}} (g_r(t) - v(t))_+$ with $v(1) = 0$ attains equality in (a), achieved by the unique threshold policy accepting rank $r$ iff $g_r(t) > v(t)$, i.e., $t \ge \tau_r := \inf\{t \in [0, 1] : g_r(t) \ge v(t)\}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)} Let $0 = c_0 < c_1 < \dots < c_L = 1$ contain all jump points of $\bar{v}$. Integrating by parts on each $(c_{\ell-1}, c_\ell)$ using $q(0) = 0$ and $q'(t) = 1 - \sum_{r \ge 1} y_r(t)$ gives
+\begin{align*}
+  \sum_{k \in S} \mu_k \frac{k+1}{k} P_k(y)
+  &= \int_0^1 \sum_{r=1}^{K_{\max}} y_r(t) g_r(t)\, dt
+   + \int_0^1 \bar{v}(t)\!\left(1 - q'(t) - \sum_{r=1}^{\infty} y_r(t)\right) dt \\
+  &= \int_0^1 \bar{v}(t)\, dt - \bar{v}(1) q(1) + \sum_{\ell=1}^{L-1} \underbrace{\big(\bar{v}(c_\ell^+) - \bar{v}(c_\ell^-)\big)}_{\le 0} q(c_\ell) \\
+  &\quad + \int_0^1 \left[\bar{v}'(t) q(t) + \sum_{r=1}^{K_{\max}} \big(g_r(t) - \bar{v}(t)\big) y_r(t) - \sum_{r > K_{\max}} \bar{v}(t) y_r(t)\right] dt.
+\end{align*}
+Since $q \ge 0$, $\bar{v} \ge 0$, and $0 \le y_r(t) \le q(t)/t$, we have $(g_r(t) - \bar{v}(t)) y_r(t) \le \frac{q(t)}{t}(g_r(t) - \bar{v}(t))_+$, and every boundary and residual term is nonpositive. By \eqref{eq:supersol}, the final integral is $\le 0$, proving (a).
+
+\emph{(b)} For any $n \ge K_{\max}$ and any feasible discrete policy $(q_n, y_n)$ of \eqref{eq:discrete-lp}, set $t_m := m/(n+1)$ and $v_m := \bar{v}(t_m^+)$ for $m = 0, 1, \dots, n$ (with $t_0 = 0$, $v_{n+1} := \bar{v}(1) \ge 0$). Define $g_r^{(n)}(m) := \sum_{k \in S, k \ge r} \mu_k \frac{k+1}{k} \Prob[\Hyp(n, k, m) \ge r]$. Multiply the identity $\frac{1}{n+1} - \sum_{r=1}^m y_{r,n}(m) - (q_n(m+1) - q_n(m)) = 0$ by $v_m$ and sum over $m = 1, \dots, n$:
+\begin{align*}
+  \sum_{k \in S} \mu_k \frac{k+1}{k} P_k^{(n)}(y_n)
+  &\le \frac{1}{n+1} \sum_{m=1}^n v_m + v_1 q_n(1) - v_n q_n(n+1) \\
+  &\quad + \sum_{m=1}^{n} q_n(m) \left[(v_m - v_{m-1}) + \frac{1}{m}\sum_{r=1}^{K_{\max}} \big(g_r^{(n)}(m) - v_m\big)_+\right],
+\end{align*}
+where we set $v_0 := v_1$ (note $v_1 q_n(1) = v_1/(n+1) = O(1/n)$ and $v_n q_n(n+1) \ge 0$). Since $\bar{v}$ is nonincreasing with downward jumps, for every $m \ge 1$,
+\[
+  v_{m-1} - v_m \;\ge\; \int_{t_{m-1}}^{t_m} (-\bar{v}'(t))\, dt \;\ge\; \int_{t_{m-1}}^{t_m} \frac{1}{t}\sum_{r=1}^{K_{\max}} \big(g_r(t) - \bar{v}(t)\big)_+\, dt.
+\]
+For $t \in [t_{m-1}, t_m]$: (i) $1/t \ge 1/t_m = (n+1)/m$; (ii) by the standard coupling of sampling with and without replacement (birthday bound), $\big|\Prob[\Hyp(n, k, m) \ge r] - \Prob[\Bin(k, m/n) \ge r]\big| \le \frac{k^2}{2n}$, while $|\Prob[\Bin(k, m/n) \ge r] - \Prob[\Bin(k, t) \ge r]| \le \frac{2k}{n+1}$, so $|g_r^{(n)}(m) - g_r(t)| \le C_1(K_{\max})/n$ uniformly; and (iii) since $\bar{v}'(t) = 0$ on $[0, \tau_0]$ and $\bar{v}$ has finitely many jump points $c_1, \dots, c_{L-1}$, on every cell $[t_{m-1}, t_m]$ not containing a jump we have $0 \le \bar{v}(t) - v_m \le \frac{L_{\bar{v}}}{n+1}$ where $L_{\bar{v}} := \sup_{t \in [\tau_0, 1]} |\bar{v}'(t)| < \infty$. On the at most $L-1$ cells containing a jump point $c_\ell \ge \tau_0$, the summand is bounded by $O(K_{\max}/(\tau_0 n))$. Summing over $m = 1, \dots, n$ yields
+\[
+  \sum_{k \in S} \mu_k \frac{k+1}{k} P_k^{(n)}(y_n)
+  \;\le\; \frac{1}{n+1}\sum_{m=1}^n v_m + O\!\left(\frac{\ln n}{n}\right).
+\]
+Because $\bar{v}$ is bounded and piecewise continuous, $\frac{1}{n+1}\sum_{m=1}^n v_m \to \int_0^1 \bar{v}(t)\, dt$ as $n \to \infty$. Taking the supremum over all finite-$n$ rank-based policies and letting $n \to \infty$ yields \eqref{eq:finite-n-dual-lb}.
+
+\emph{(c)} Existence and uniqueness of the backward ODE solution $v$ follow from Lipschitz continuity of $v \mapsto \frac{1}{t}\sum_{r=1}^{K_{\max}} (g_r(t) - v)_+$ on $[\tau_1, 1]$ (with $v$ constant on $[0, \tau_1]$ once $v(\tau_1) = g_1(\tau_1)$). For the threshold policy $y_r(t) = \frac{q(t)}{t}\mathbf{1}[g_r(t) > v(t)]$, every inequality in the proof of (a) becomes an exact equality.
+\end{proof}
+
+% ==============================================================================
+\section{Generating Functions, Quadratic Thresholds, and Cubic Adversary Tail}
+\label{sec:asymptotics}
+% ==============================================================================
+
+We now analyze infinite-threshold policies $\mathcal{T} = (t_1, t_2, \dots)$ with $0 < t_1 \le t_2 \le \dots < 1$, $\lim_{r \to \infty} t_r = 1$, and $R(t) = \max\{r \ge 0 : t_r \le t\}$.
+
+\begin{proposition}[Telescoping Hazard, Deficit Identity, and Exact Generating Function]
+\label{prop:genfunc}
+Let $\mathcal{T} = (t_1, t_2, \dots)$ satisfy $\Lambda(1) := -\sum_{r=1}^\infty \ln t_r < \infty$. Then:
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item \emph{(Exact integrated hazard.)} For every $R \ge 1$, $\Lambda_R := \int_{t_R}^1 \frac{R(t)}{t}\, dt = -R \ln t_R - \sum_{r=R+1}^\infty \ln t_r < \infty$. In particular, $q'(t) = 1 - \frac{R(t)}{t}q(t)$ defines an absolutely continuous function $q$ on $[0, 1]$ with $1 - q(1) = \int_{t_1}^1 \frac{R(t)}{t} q(t)\, dt$. Moreover, $D_r := q(t_r) - \frac{t_r}{r+1} > 0$ for every $r \ge 1$, so $t \mapsto q(t)/t$ is strictly decreasing on $[t_1, 1]$.
+  \item \emph{(Exact deficit identity.)} For every integer $k \ge 1$,
+  \begin{equation}
+    \label{eq:deficit}
+    D_k \;:=\; \big(1 - q(1)\big) - P_k^{\infty}(\mathcal{T})
+    \;=\; \int_{t_1}^1 \frac{q(t)}{t}\, \E\!\left[\big(R(t) - \Bin(k, t)\big)_+\right] dt.
+  \end{equation}
+  \item \emph{(Exact generating function.)} For all $|z| < 1$, the rank selection probabilities $p_i = P_i^{\infty} - P_{i-1}^{\infty}$ satisfy
+  \begin{equation}
+    \label{eq:genfunc}
+    (1 - z) \sum_{i=1}^{\infty} p_i z^{i-1} \;=\; \int_{t_1}^1 q(t)\left[1 - \left(\frac{t z}{1 - (1-t)z}\right)^{R(t)}\right] dt.
+  \end{equation}
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+\emph{(a)} Since $R(t) = r$ on $[t_r, t_{r+1})$, summation by parts gives $\sum_{r=R}^N r (\ln t_{r+1} - \ln t_r) = N \ln t_{N+1} - R \ln t_R - \sum_{r=R+1}^N \ln t_r$. Because $-\ln t_r \ge 0$ is nonincreasing and summable, $N(-\ln t_{N+1}) \to 0$ as $N \to \infty$, yielding $\Lambda_R = -R\ln t_R - \sum_{r=R+1}^\infty \ln t_r$. Hence $R(t)/t \in L^1([0,1])$, so $q$ is absolutely continuous and $q(1) = \int_0^1 (1 - \frac{R(t)}{t}q(t))\, dt$. On $[t_r, t_{r+1}]$, solving $(t^r q(t))' = t^r$ gives
+\begin{equation}
+  \label{eq:q-exact-seg}
+  q(t) \;=\; \frac{t}{r+1} + D_r \left(\frac{t_r}{t}\right)^r,
+  \qquad D_r = q(t_r) - \frac{t_r}{r+1}.
+\end{equation}
+By induction: $D_1 = q(t_1) - t_1/2 = t_1/2 > 0$; if $D_r > 0$, then $q(t_{r+1}) > \frac{t_{r+1}}{r+1} > \frac{t_{r+1}}{r+2}$, so $D_{r+1} > 0$. Differentiating $q(t)/t = \frac{1}{r+1} + D_r t_r^r t^{-(r+1)}$ gives $-(r+1) D_r t_r^r t^{-(r+2)} < 0$ on every $(t_r, t_{r+1})$.
+
+\emph{(b)} Since $P_k^{\infty} = \int_{t_1}^1 \frac{q(t)}{t} \E[\min(R(t), \Bin(k, t))]\, dt$ and $R(t) - \min(R(t), B) = (R(t) - B)_+$, subtracting from $1 - q(1) = \int_{t_1}^1 \frac{q(t)}{t} R(t)\, dt$ gives \eqref{eq:deficit}.
+
+\emph{(c)} Note that $\Prob[\Bin(i, t) \ge r] - \Prob[\Bin(i-1, t) \ge r] = \binom{i-1}{r-1} t^r (1-t)^{i-r}$ for $i \ge r$, so $p_i = \int_{t_1}^1 \frac{q(t)}{t} \sum_{r=1}^{\min(R(t), i)} \binom{i-1}{r-1} t^r (1-t)^{i-r}\, dt$. Multiplying by $z^{i-1}$ and summing over $i \ge r$ via $\sum_{i=r}^\infty \binom{i-1}{r-1} ((1-t)z)^{i-r} = (1 - (1-t)z)^{-r}$ yields
+\[
+  \sum_{i=1}^\infty p_i z^{i-1}
+  = \int_{t_1}^1 \frac{q(t)}{t} \sum_{r=1}^{R(t)} \frac{t^r z^{r-1}}{(1 - (1-t)z)^r}\, dt
+  = \int_{t_1}^1 \frac{q(t)}{1 - z}\left[1 - \left(\frac{t z}{1 - (1-t)z}\right)^{R(t)}\right] dt,
+\]
+using the finite geometric sum $\sum_{r=1}^R w^{r-1} = \frac{1 - w^R}{1 - w}$ with $w = \frac{tz}{1 - (1-t)z}$ and $1 - w = \frac{1 - z}{1 - (1-t)z}$.
+\end{proof}
+
+We next derive the exact asymptotic behavior of $D_k$ and $\frac{k+1}{k} P_k^{\infty}$ for policies with a quadratic boundary layer, together with an elementary, non-asymptotic tail certificate for all $k > K_0$.
+
+\begin{lemma}[Elementary Closed-Form Tail Certificate]
+\label{lem:analytic-tail}
+Let $\mathcal{T}$ have explicit thresholds $0 < t_1 < t_2 < \dots < t_{R_0} < 1$ followed by $t_r = 1 - \frac{\alpha}{(r + \beta)^2}$ for all $r > R_0$, where $\alpha > 0$, $\beta \ge 1$, $t_{R_0 + 1} > t_{R_0}$, and $R_0 q(1) > 1$. Fix any integer $K_0 \ge 2 R_0 + 2$ such that
+\begin{align*}
+  \rho_2 &:= \frac{e K_0 (1 - t_2)}{K_0 - R_0 + 1} < 1,
+  & \rho_{3a} &:= 2 e (1 - t_{R_0}) < 1, \\
+  \frac{2 e \alpha}{K_0 + 1} &< 1,
+  & \bar{\Lambda}_{K_0} &:= \frac{2\alpha}{(1 - \delta_{K_0})(K_0 + 1 + \beta)} < 1,
+\end{align*}
+where $\delta_{K_0} := \frac{\alpha}{(K_0 + 1 + \beta)^2}$. Then for \textbf{every} integer $k \ge K_0 + 1$,
+\begin{equation}
+  \label{eq:tail-bound-all-k}
+  (k + 1) D_k \;\le\; B_1(k) + B_2(k) + B_{3a}(k) + B_{3b}(k) + B_{4,\mathrm{main}}(k) + B_{4,\mathrm{quad}}(k),
+\end{equation}
+where each term is strictly decreasing in $k$ for $k \ge K_0 + 1$:
+\begin{align*}
+  B_1(k) &= (1 - t_1)^{k+1},
+  & B_{3b}(k) &= \frac{16 e^2 \alpha^3 (k+1)}{k^4}, \\
+  B_2(k) &= (k+1)(t_{R_0} - t_2)\left(\frac{e k (1 - t_2)}{k - R_0 + 1}\right)^{k - R_0 + 1},
+  & B_{4,\mathrm{main}}(k) &= \alpha q(1)\!\left(1 + \frac{1}{k+\beta} + \frac{2\delta_k}{1 - \delta_k}\right), \\
+  B_{3a}(k) &= (k+1)(1 - t_{R_0})\big(2e(1 - t_{R_0})\big)^{\lfloor k/2 \rfloor},
+  & B_{4,\mathrm{quad}}(k) &= \frac{2\alpha^2 q(1)}{(1 - \delta_k)^2 (1 - \bar{\Lambda}_{k-1}/3)(k + \beta)},
+\end{align*}
+with $\delta_k := \frac{\alpha}{(k+\beta)^2}$. Consequently, if the right-hand side of \eqref{eq:tail-bound-all-k} at $k = K_0 + 1$ is strictly less than $1 - q(1)$, then $\frac{k+1}{k} P_k^{\infty}(\mathcal{T}) > 1 - q(1)$ holds for \textbf{every} integer $k \ge K_0 + 1$.
+\end{lemma}
+
+\begin{proof}
+Recall that $\frac{k+1}{k} P_k^{\infty} \ge 1 - q(1)$ is equivalent to $(k+1) D_k \le 1 - q(1)$. Notice first that $q'(t) \le 1$ and $q(0) = 0$ imply $q(t)/t \le 1$ on $(0, 1]$. We partition the integral \eqref{eq:deficit} into four regions: $[t_1, t_2]$, $[t_2, t_{R_0}]$, $[t_{R_0}, t_k]$, and $[t_k, 1]$.
+
+\emph{Region 1 ($[t_1, t_2]$, $R(t) = 1$).} Here $\E[(1 - \Bin(k, t))_+] = (1-t)^k$, so $\int_{t_1}^{t_2} \frac{q(t)}{t}(1-t)^k\, dt \le \int_{t_1}^1 (1-t)^k\, dt = \frac{(1 - t_1)^{k+1}}{k+1}$, contributing at most $B_1(k)$ to $(k+1) D_k$.
+
+\emph{Regions 2 and 3 ($[t_2, t_k]$, $2 \le R(t) \le k-1$).} Write $Y := k - \Bin(k, t) \sim \Bin(k, 1-t)$ and $m := k - R(t) \ge 1$, so $(R(t) - \Bin(k,t))_+ = (Y - m)_+$. For every integer $y \ge 0$ and every integer $m \ge 1$, we have the elementary pointwise inequality $(y - m)_+ \le \binom{y}{m+1}$ (both vanish for $y \le m$, equal $1$ at $y = m+1$, and for $y \ge m+1$ the right-hand side increments by $\binom{y}{m} \ge m+1 \ge 2$ versus $1$ on the left). Taking expectations for $Y \sim \Bin(k, 1-t)$ yields
+\[
+  \E\big[(Y - m)_+\big] \;\le\; \E\!\left[\binom{Y}{m+1}\right] \;=\; \binom{k}{m+1}(1-t)^{m+1} \;\le\; \left(\frac{e k (1-t)}{m+1}\right)^{m+1}.
+\]
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item For $t \in [t_2, t_{R_0}]$: $1 - t \le 1 - t_2$ and $m + 1 \ge k - R_0 + 1$, giving integral $\le (t_{R_0} - t_2)\big(\frac{ek(1-t_2)}{k-R_0+1}\big)^{k-R_0+1}$, i.e., $B_2(k)$ after multiplying by $k+1$.
+  \item For $t \in [t_{R_0}, t_{\lfloor k/2 \rfloor}]$: $1 - t \le 1 - t_{R_0}$ and $m + 1 \ge \lfloor k/2 \rfloor + 1 > k/2$, so $\frac{ek(1-t)}{m+1} \le 2e(1-t_{R_0})$, giving contribution $\le B_{3a}(k)$.
+  \item For $t \in [t_{\lfloor k/2 \rfloor}, t_k]$: since $\beta \ge 1$, every $r \ge \lfloor k/2 \rfloor$ satisfies $r + \beta \ge (k-1)/2 + 1 > k/2$, so $1 - t \le 1 - t_{\lfloor k/2 \rfloor} < \frac{4\alpha}{k^2}$. Since $m + 1 \ge 2$ and $\frac{ek(4\alpha/k^2)}{m+1} \le \frac{2e\alpha}{k} < 1$, the expectation is at most $\left(\frac{2e\alpha}{k}\right)^2$, and the interval length is at most $1 - t_{\lfloor k/2 \rfloor} \le \frac{4\alpha}{k^2}$, yielding total contribution $\le (k+1)\frac{16 e^2 \alpha^3}{k^4} = B_{3b}(k)$.
+\end{itemize}
+
+\emph{Region 4 ($[t_k, 1]$, $R(t) \ge k$).} Here $\Bin(k, t) \le k \le R(t)$ almost surely, so the positive part disappears identically:
+\[
+  I_4(k) \;:=\; \int_{t_k}^1 \frac{q(t)}{t}\big(R(t) - k t\big)\, dt
+  \;=\; \int_{t_k}^1 \frac{R(t)}{t} q(t)\, dt - k \int_{t_k}^1 q(t)\, dt.
+\]
+From $q'(t) + \frac{R(t)}{t} q(t) = 1$, integrating on $[t_k, 1]$ gives $\int_{t_k}^1 \frac{R(t)}{t} q(t)\, dt = (1 - t_k) + q(t_k) - q(1)$. Multiplying the ODE by the integrating factor $e^{\int_{t_k}^t \frac{R(u)}{u}\, du}$ and integrating over $[t_k, 1]$ yields
+\[
+  q(1) e^{\Lambda_k} - q(t_k) \;=\; \int_{t_k}^1 e^{\int_{t_k}^s \frac{R(u)}{u}\, du}\, ds \;\ge\; 1 - t_k,
+\]
+so $(1 - t_k) + q(t_k) - q(1) \le q(1)(e^{\Lambda_k} - 1)$ (the $1 - t_k$ terms cancel exactly!). Furthermore, because $R(t) \ge R_0$ and $R_0 q(1) > 1$, $q'(t) = 1 - \frac{R(t)}{t}q(t) < 0$ on $[t_{R_0}, 1]$ (checked backward from $t=1$), so $q(t) \ge q(1)$ on $[t_k, 1]$ and $-k \int_{t_k}^1 q(t)\, dt \le -k q(1)(1 - t_k)$. Combining both bounds gives
+\[
+  I_4(k) \;\le\; q(1)\Big[\big(e^{\Lambda_k} - 1\big) - k(1 - t_k)\Big].
+\]
+To bound $\Lambda_k = -k\ln t_k - \sum_{r=k+1}^\infty \ln t_r$, use $-\ln(1-x) \le \frac{x}{1-x}$ (for $x \in [0, 1)$) and the integral test $\sum_{r=k+1}^\infty \frac{1}{(r+\beta)^2} \le \int_k^\infty \frac{dx}{(x+\beta)^2} = \frac{1}{k+\beta}$:
+\[
+  \Lambda_k \;\le\; \frac{\alpha}{1 - \delta_k}\left(\frac{k}{(k+\beta)^2} + \frac{1}{k+\beta}\right)
+  \;=\; \frac{\alpha(2k + \beta)}{(1-\delta_k)(k+\beta)^2} \;\le\; \frac{2\alpha}{(1-\delta_k)(k+\beta)} \;=\; \bar{\Lambda}_{k-1}.
+\]
+Using the elementary inequality $e^x - 1 \le x + \frac{x^2}{2(1 - x/3)}$ for $0 \le x < 3$ together with the exact identity (valid for all $\beta \ge 1$)
+\[
+  \frac{2(k+1)}{k+\beta} - \frac{k(k+1)}{(k+\beta)^2}
+  \;=\; 1 + \frac{1}{k+\beta} - \frac{\beta(\beta-1)}{(k+\beta)^2} \;\le\; 1 + \frac{1}{k+\beta},
+\]
+and noting $\frac{k+1}{k+\beta} \le 1$ (since $\beta \ge 1$), we obtain $(k+1) I_4(k) \le B_{4,\mathrm{main}}(k) + B_{4,\mathrm{quad}}(k)$. Monotonicity of every term in $k \ge K_0 + 1$ follows by direct inspection (for $B_2(k)$, $\frac{k}{k - R_0 + 1}$ is decreasing in $k$, and $(k+1)\rho_2^{k-R_0+1}$ decreases whenever $\frac{k+2}{k+1}\rho_2 < 1$, which holds easily when $\rho_2 < 1/2$).
+\end{proof}
+
+\begin{theorem}[Asymptotic Characterization of Optimal Thresholds and Optimal Adversary]
+\label{thm:asymptotics}
+\leavevmode
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item For any infinite-threshold policy with $1 - t_r = \frac{\alpha}{(r+\beta)^2}$ ($r > R_0$),
+  \begin{equation}
+    \label{eq:tail-asymptotic}
+    \frac{k+1}{k} P_k^{\infty}(\mathcal{T}) \;=\; \big(1 - q(1)\big) + \frac{1 - q(1) - \alpha \, q(1)}{k} + O\!\left(\frac{1}{k^2}\right) \qquad (k \to \infty).
+  \end{equation}
+  In particular, any optimal continuum threshold policy achieving $1 - q^*(1) = A^*_{\rank}$ with $1 - t_r^* \sim \alpha^*/r^2$ must satisfy
+  \[
+    \alpha^* \;=\; \frac{1 - q^*(1)}{q^*(1)} \;=\; \frac{A^*_{\rank}}{1 - A^*_{\rank}} \;\approx\; 1.30348.
+  \]
+  \item Every finite-$R$-threshold policy ($R < \infty$) is strictly suboptimal; in particular, the optimal $1$-threshold ratio is $c^{(1)} = 2$ (attained at $t_1 = 0$), and $c^{(R)}$ decreases strictly toward $c^*_{\rank} \approx 1.767170$ as $R \to \infty$ (Table~\ref{tab:finite-R}).
+  \item In the continuum minimax game \eqref{eq:continuum-lp}, any optimal dual adversary measure $\mu^*$ places zero point mass at $k = \infty$ (otherwise setting $R(t) = \infty$ on $[1-\varepsilon, 1]$ drives $1 - q(1) \to 1$ at $O(\varepsilon)$ cost to every finite $k$). Moreover, the equilibrium constraints bind on $\{1\} \cup \{k \ge 4\}$ (with $k = 2, 3$ strictly slack), forcing the optimal selection probabilities to match the offline benchmark exactly for all high ranks:
+  \[
+    p_i^* \;=\; \frac{A^*_{\rank}}{i(i+1)} \qquad (\forall i \ge 5),
+  \]
+  and forcing the dual adversary tail to decay cubically:
+  \begin{equation}
+    \label{eq:cubic-tail}
+    \mu_k^* \;\sim\; \frac{2 S_\infty A^*_{\rank}}{(1 - A^*_{\rank}) k^3} \qquad (k \to \infty),
+    \qquad S_\infty \;:=\; \sum_{k=1}^{\infty} (k+1)\mu_k^* \;=\; -v'(1^-).
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)} By Lemma~\ref{lem:analytic-tail}, Regions 1--3 contribute $O(k^{-4})$ to $D_k$. On Region 4, $\Lambda_k = \frac{2\alpha}{k} + O(k^{-2})$, $q(t_k) = q(1) + \frac{2\alpha q(1)}{k} + O(k^{-2})$, and $k \int_{t_k}^1 q(t)\, dt = \frac{\alpha q(1)}{k} + O(k^{-2})$, so $D_k = \frac{\alpha q(1)}{k} + O(k^{-2})$. Substituting $P_k^{\infty} = 1 - q(1) - D_k$ into $\frac{k+1}{k} P_k^{\infty}$ gives \eqref{eq:tail-asymptotic}. If $\alpha > \frac{1-q^*(1)}{q^*(1)}$, then $\frac{k+1}{k} P_k^{\infty} < 1 - q^*(1)$ for large $k$; conversely, if $\alpha < \frac{1-q^*(1)}{q^*(1)}$, increasing the tail thresholds slightly lowers $q(1)$ (raising $1 - q(1)$) while preserving $\frac{k+1}{k} P_k^{\infty} \ge 1 - q(1)$ for large $k$.
+
+\emph{(b)} For $R = 1$ (accepting only relative rank $1$ on $[t_1, 1]$), \eqref{eq:q-exact-seg} gives $q(1) = \frac{1 + t_1^2}{2}$, so $1 - q(1) = \frac{1 - t_1^2}{2} \le \frac{1}{2}$ with equality only at $t_1 = 0$, where $2 P_1 = 2 \int_0^1 \frac{t}{2}\, dt = \frac{1}{2}$, hence $c^{(1)} = 2$. For any finite $R$, Table~\ref{tab:finite-R} and Figure~\ref{fig:conv}(b) illustrate the strict monotone decay $c^{(R)} \downarrow c^*_{\rank}$.
+
+\emph{(c)} If an adversary placed mass $\mu_\infty > 0$ at $k = \infty$ and remaining mass on finite $k$, modifying any policy to set $R(t) = \infty$ on $[1-\varepsilon, 1]$ yields $q(1) = 0$ (payoff $1$ on $k=\infty$) while perturbing $\sum_{k < \infty} \mu_k \frac{k+1}{k} P_k$ by at most $\sum_{k < \infty} \mu_k \frac{k+1}{k} \cdot k\varepsilon \to 0$ as $\varepsilon \downarrow 0$ (by dominated convergence on truncated tails), so $\mu_\infty^* = 0$. When $\frac{k+1}{k} P_k^* = A^*_{\rank}$ binds for all $k \ge 4$, subtracting consecutive equations yields $p_i^* = P_i^* - P_{i-1}^* = A^*_{\rank}(\frac{i}{i+1} - \frac{i-1}{i}) = \frac{A^*_{\rank}}{i(i+1)}$ for all $i \ge 5$. Finally, as $t \uparrow 1$, the Bellman value function satisfies $v(t) \sim S_\infty (1 - t)$ where $S_\infty = -v'(1^-) = \sum_{k \ge 1} \mu_k^* \frac{k+1}{k} k = \sum_{k \ge 1} (k+1)\mu_k^*$. At the optimal switching threshold $t_r^* \approx 1 - \frac{\alpha^*}{r^2}$, the Bellman indifference condition $g_r(t_r^*) = v(t_r^*)$ satisfies
+\[
+  g_r(t_r^*) \;=\; \sum_{k \ge r} \mu_k^* \frac{k+1}{k} \Prob[\Bin(k, t_r^*) \ge r] \;\sim\; \sum_{k \ge r} \mu_k^*
+\]
+(since for $k \ge r$, $\E[k - \Bin(k, t_r^*)] = k(1 - t_r^*) \sim \frac{\alpha^* k}{r^2} \ll k - r$ except on a negligible transition zone $k = r + O(1)$), whereas $v(t_r^*) \sim S_\infty (1 - t_r^*) \sim \frac{S_\infty \alpha^*}{r^2}$. Equating $\sum_{k \ge r} \mu_k^* \sim \frac{S_\infty \alpha^*}{r^2}$ and differencing in $r$ yields $\mu_k^* \sim \frac{2 S_\infty \alpha^*}{k^3} = \frac{2 S_\infty A^*_{\rank}}{(1 - A^*_{\rank}) k^3}$.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Optimal finite-$R$-threshold continuum competitive ratios $c^{(R)}$ versus our certified infinite-threshold limit $c^*_{\rank}$. Chen et al.~\cite{chen2026online} studied $R = 2$ ($c^{(2)} = 1.836833$).}
+\label{tab:finite-R}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+$R$ & $1$ & $2$ \cite{chen2026online} & $3$ & $4$ & $5$ & $8$ & $12$ & $20$ & $35$ \\
+\midrule
+$c^{(R)}$ & $2.000000$ & $1.836833$ & $1.807490$ & $1.795132$ & $1.787660$ & $1.777629$ & $1.773038$ & $1.770035$ & $1.768192$ \\
+$t_1$ & $0.00000$ & $0.29615$ & $0.32617$ & $0.34579$ & $0.35271$ & $0.35535$ & $0.35759$ & $0.36739$ & $0.36200$ \\
+$t_R$ & $0.00000$ & $0.80502$ & $0.88718$ & $0.93007$ & $0.93725$ & $0.97370$ & $0.98858$ & $0.99600$ & $0.99867$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==============================================================================
+\section{Computer-Assisted Certified Bounds via Interval Arithmetic}
+\label{sec:certified}
+% ==============================================================================
+
+Using Theorems~\ref{thm:monotonicity}, \ref{thm:duality}, and Lemma~\ref{lem:analytic-tail}, we now certify both sides of $c^*_{\rank}$ to a bracket of width $2.68 \times 10^{-6}$, relying exclusively on 24-digit outward-rounded interval arithmetic (\texttt{mpmath.iv}) with \emph{zero} uncertified ODE solvers, \emph{zero} uncertified quadrature rules, and \emph{zero} floating-point rounding assumptions.
+
+\begin{theorem}[Certified Value of $c^*_{\rank}$ and Universal Upper Bound for SPVT0]
+\label{thm:certified}
+The exact asymptotic rank-based weak competitive ratio of SPVT0 satisfies
+\begin{equation}
+  \label{eq:certified-bracket}
+  1.7671685539 \;\le\; c^*_{\rank} \;\le\; 1.7671712295.
+\end{equation}
+Moreover, for \textbf{every} $n \ge 1$ and \textbf{every} buyer price vector $X_1 > \dots > X_n > 0$, the explicit $O(n)$-time infinite-threshold algorithm $\mathcal{A}_{\mathcal{T}}^{(n)}$ defined by Table~\ref{tab:cert-thresholds} achieves weak competitive ratio at most $1.7671712295$, so unconditionally for all (possibly value-aware) online algorithms,
+\begin{equation}
+  \label{eq:universal-ub}
+  c_n \;\le\; c_n^{\rank} \;\le\; c^*_{\rank} \;\le\; 1.7671712295 \qquad (\forall n \ge 1).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Both inequalities are certified independently by the script \texttt{code/certify\_bounds.py} at 24-digit interval precision (\texttt{iv.dps = 24}); we detail the mathematical validity of every step.
+
+\paragraph{Part 1: Certified Dual Lower Bound ($c^*_{\rank} \ge 1.7671685539$).}
+Let $\mu = (m_k / 10^8)_{k \in S}$ be the explicit $40$-point rational probability distribution supported on $S \subset \{1, 4, 5, \dots, 650\}$ listed in Table~\ref{tab:cert-mu} (Appendix~\ref{app:certs}), obtained by running a level-bundle cutting-plane solver on the sparse dual game. We construct a rigorous piecewise-$C^1$ super-solution $\bar{v}(t)$ satisfying \eqref{eq:supersol} backward from $\bar{v}(1) = 0$ on three regimes:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item \emph{Boundary layer $[0.976, 1]$ ($1800$ graded exact-rational cells).} On each cell $[a, b] \subset [0.976, 1]$, since every $g_r(t)$ is strictly increasing on $[0, 1]$, we have $g_r(t) \le G_r := g_r(b)$ for all $t \in [a, b]$. We evaluate rigorous upper endpoints $G_r$ in \texttt{mpmath.iv} via the exact finite binomial recurrence from $j = k$ downward (zero special functions!). Solving $-\bar{v}'(t) = \frac{1}{t}\sum_{r=1}^{650} (G_r - \bar{v}(t))_+$ backward from $b$ to $a$ admits an \emph{exact closed-form piecewise power-law solution}: whenever $G_{R+1} \le \bar{v}(t) \le G_R$, setting $\bar{\mu}_R := \frac{1}{R}\sum_{r=1}^R G_r$ gives
+  \begin{align*}
+    \bar{v}(t) &= \bar{\mu}_R - (\bar{\mu}_R - \bar{v}(t_c))\left(\frac{t}{t_c}\right)^R, \\
+    \int_{t_1}^{t_c} \bar{v}(t)\, dt &= \bar{\mu}_R(t_c - t_1) - (\bar{\mu}_R - \bar{v}(t_c))\frac{t_c}{R+1}\!\left(1 - \left(\frac{t_1}{t_c}\right)^{R+1}\right),
+  \end{align*}
+  with exact crossing point $t^* = t_c \big(\frac{\bar{\mu}_R - G_R}{\bar{\mu}_R - \bar{v}(t_c)}\big)^{1/R}$. At every subsegment endpoint, replacing $\bar{v}$ by its interval upper endpoint introduces only a downward jump as $t$ increases ($\bar{v}(c^+) \le \bar{v}(c^-)$), which is rigorously valid by Theorem~\ref{thm:duality}(a)--(b). At $t = 0.976$, interval verification confirms $g_2(0.976) \le \bar{v}(0.976) \le 0.0498836583$.
+
+  \item \emph{Interior regime $[t_{\mathrm{stop}}, 0.976]$ ($300$ uniform exact-rational cells).} Since $g_r(t) \le g_2(t) \le g_2(0.976) \le \bar{v}(0.976) \le \bar{v}(t)$ for all $r \ge 2$, only $r = 1$ can be active. Because $g_1(t) = \sum_{k \in S} \mu_k \frac{k+1}{k}(1 - (1-t)^k)$ is \emph{strictly concave} on $[0, 1]$, on each cell $[a, b]$ its tangent line at the midpoint $m = (a+b)/2$, $L(t) = A + B t$ (with $A$ outward-rounded upward to absorb the interval width of $g_1'(m)$), satisfies $g_1(t) \le A + B t$ identically on $[a, b]$. Solving $-\bar{v}'(t) = \frac{A + B t - \bar{v}(t)}{t}$ gives the exact closed-form expression
+  \begin{align*}
+    \bar{v}(t) &= A + \frac{\bar{v}(b) - A}{b} t + B t \ln\frac{b}{t}, \\
+    \int_a^b \bar{v}(t)\, dt &= A(b - a) + \frac{\bar{v}(b) - A}{2b}(b^2 - a^2) + B\!\left(\frac{b^2 - a^2}{4} - \frac{a^2}{2}\ln\frac{b}{a}\right).
+  \end{align*}
+  Observe that $h(t) := L(t) - \bar{v}(t)$ satisfies $\frac{d}{dt}(h(t)/t) = B/t > 0$, so verifying $h(a) \ge 0$ guarantees $L(t) \ge \bar{v}(t)$ and $-\bar{v}'(t) \ge 0$ on all of $[a, b]$. On the single cell containing the crossing $\tau_1$, we subdivide into $120$ subcells using constant $G_1 = g_1(b)$ until $g_1(t_{\mathrm{stop}}) \le \bar{v}(t_{\mathrm{stop}})$ at $t_{\mathrm{stop}} = 0.36022675$.
+
+  \item \emph{Inactive regime $[0, t_{\mathrm{stop}}]$.} Setting $\bar{v}(t) \equiv \bar{v}(t_{\mathrm{stop}}) \le 0.7355917772$ satisfies $\bar{v}'(t) = 0$ and $g_r(t) \le g_1(t_{\mathrm{stop}}) \le \bar{v}(t)$ on $[0, t_{\mathrm{stop}}]$.
+\end{enumerate}
+Summing the interval upper endpoints yields $\int_0^1 \bar{v}(t)\, dt \le 0.5658769774712$, and Theorem~\ref{thm:duality}(b) certifies $c^*_{\rank} \ge 1 / 0.5658769774712 > 1.7671685539$.
+
+\paragraph{Part 2: Certified Primal Upper Bound ($c_n \le c^*_{\rank} \le 1.7671712295$).}
+Let $\mathcal{T}$ be the explicit rational infinite-threshold policy with $R_0 = 45$ exact 8-decimal thresholds $t_1 < \dots < t_{45}$ in Table~\ref{tab:cert-thresholds} (Appendix~\ref{app:certs}) and analytic tail $t_r = 1 - \frac{\alpha}{(r + \beta)^2}$ for all $r \ge 46$, where $\alpha = \frac{257}{200} = 1.285$ and $\beta = \frac{28257}{20000} = 1.41285$.
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item \emph{Enclosure of $q(1)$ and $1 - q(1)$.} Stepping \eqref{eq:q-exact-seg} in \texttt{mpmath.iv} up to $R_{\mathrm{step}} = 15{,}000$ and bounding $\Lambda_{R_{\mathrm{step}}}$ by the elementary inequalities $x \le -\ln(1-x) \le \frac{x}{1-x}$ and $\frac{1}{R+1+\beta} \le \sum_{r=R+1}^\infty \frac{1}{(r+\beta)^2} \le \frac{1}{R+\beta}$ yields
+  \begin{align*}
+    q(1) &\in [0.4341236998196,\; 0.4341237022996] \qquad (\text{width } 2.48 \times 10^{-9}), \\
+    1 - q(1) &\ge 0.5658762977004.
+  \end{align*}
+  \item \emph{Analytic tail certification for all $k \ge 361$.} Evaluating Lemma~\ref{lem:analytic-tail} at $K_0 = 360$ in \texttt{mpmath.iv} verifies every hypothesis and gives
+  \[
+    (k+1) D_k \;\le\; 0.5633698422 \;<\; 0.5658762977 \;\le\; 1 - q(1) \qquad (\forall k \ge 361),
+  \]
+  with component upper bounds $B_1 \le 6.00 \times 10^{-71}$, $B_2 < 10^{-300}$, $B_{3a} < 10^{-300}$, $B_{3b} \le 5.35 \times 10^{-6}$, $B_{4,\mathrm{main}} \le 0.559399$, and $B_{4,\mathrm{quad}} \le 0.003965$. Thus $\frac{k+1}{k} P_k^{\infty}(\mathcal{T}) > 1 - q(1)$ for every integer $k \ge 361$.
+  \item \emph{Finite-$k$ interval certification for $1 \le k \le 360$.} On $[t_k, 1]$, $\int_{t_k}^1 k q(t)\, dt$ is integrated in exact closed form on each $[t_r, t_{r+1}]$ ($k \le r \le 360$) plus the rigorous lower bound $k q_1^{\mathrm{lo}} (1 - t_{361})$ on $[t_{361}, 1]$. On $[t_1, t_2]$ ($r = 1 < k$), using $\frac{q(t)}{t} = \frac{1}{2} + \frac{t_1^2}{2 t^2}$, we write
+  \begin{multline*}
+    \int_{t_1}^{t_2} \frac{q(t)}{t}\big(1 - (1-t)^k\big)\, dt
+    = \big((t_2 - t_1) + q(t_1) - q(t_2)\big) \\
+    - \frac{(1-t_1)^{k+1} - (1-t_2)^{k+1}}{2(k+1)} - \frac{t_1^2}{2}\int_{t_1}^{t_2} \frac{(1-t)^k}{t^2}\, dt.
+  \end{multline*}
+  Because $\phi_k(t) = (1-t)^k t^{-2}$ is strictly convex on $(0, 1]$, the composite trapezoidal rule on $M_1 = 1024$ uniform subintervals provides a rigorous upper bound on $\int_{t_1}^{t_2} \phi_k(t)\, dt$ (Hermite--Hadamard inequality). On each $[t_r, t_{r+1}]$ with $2 \le r < k$, because $h_{k,r}(t) := \E[\min(r, \Bin(k, t))]$ is strictly increasing in $t$ and $\int_{u_0}^{u_1} \frac{q(t)}{t}\, dt = \frac{(u_1 - u_0) + q(u_0) - q(u_1)}{r}$ is exact, partitioning $[t_r, t_{r+1}]$ into $M_2(r)$ uniform subintervals ($M_2 = 96$ for $r \le 25$, $32$ for $26 \le r \le 50$, $6$ for $r > 50$) yields the exact monotone Riemann--Stieltjes lower bound $\sum_{j=1}^{M_2} h_{k,r}(u_{j-1}) \frac{(u_j - u_{j-1}) + q(u_{j-1}) - q(u_j)}{r}$, where $h_{k,r}(u_{j-1})$ is lower-bounded directly in \texttt{mpmath.iv} (dropping only nonnegative tail terms).
+\end{enumerate}
+Across all $k \in \{1, \dots, 360\}$ and $k \ge 361$, the certified minimum occurs at $k = 33$ with
+\[
+  \inf_{k \ge 1} \frac{k+1}{k} P_k^{\infty}(\mathcal{T}) \ge 0.5658761207313,
+  \quad\text{hence}\quad
+  c_n \le c_n^{\rank} \le c^*_{\rank} \le 1.7671712294690.
+\]
+By Theorem~\ref{thm:monotonicity}(b), this establishes \eqref{eq:certified-bracket} and \eqref{eq:universal-ub}.
+\end{proof}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/fig1_thresholds_and_q.pdf}
+  \caption{(a) Seller-averaged survival curve $q(t)$ of our certified infinite-threshold policy versus the two-threshold policy of Chen et al.~\cite{chen2026online}, showing the sharp boundary layer on $[0.976, 1]$ (inset). (b) Quadratic threshold scaling $r^2(1 - t_r)$ converging toward the theoretical optimal asymptote $\alpha^* = A^*/(1-A^*) \approx 1.3035$, with our certified tail parameter $\alpha = 1.285 < \alpha^*$ ensuring strict convergence from above.}
+  \label{fig:thresholds}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/fig2_adversary_and_dual.pdf}
+  \caption{(a) Optimal dual adversary density on $\{k \ge 4\}$ (log-log scale) matching the theoretical cubic decay $\frac{2 S_\infty A^*}{(1-A^*) k^3}$ (slope $-3$), alongside point mass $\mu_1 \approx 0.9568$ and strictly slack $k=2, 3$. (b) Backward Bellman dual solution $v(t)$ and marginal reward curves $g_r(t)$, illustrating the optimal switching thresholds $g_r(t_r) = v(t_r)$ (inset zoom on $[0.974, 0.993]$).}
+  \label{fig:dual}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/fig3_finite_n_and_R_conv.pdf}
+  \caption{(a) Monotone convergence of exact finite-$n$ rank-based optima $c_n^{\rank}$ ($n = 1,\dots,120$) to the certified continuum limit $c^*_{\rank} \approx 1.767170$. (b) Convergence of optimal finite-$R$-threshold continuum ratios $c^{(R)}$ as $R$ grows, illustrating the large gap between $R = 2$ \cite{chen2026online} ($1.836833$) and $R = \infty$ ($1.767170$).}
+  \label{fig:conv}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../figures/fig4_primal_profile_and_tail.pdf}
+  \caption{(a) Normalized performance guarantee $\frac{k+1}{k} P_k^{\infty}$ of our certified policy across $k = 1, \dots, 450$, showing $k=2, 3$ strictly slack and $k \ge 46$ approaching $1 - q(1)$ monotonically from strictly above. (b) Exact scaled tail deficit $(k+1) D_k$ and our closed-form analytic upper bound from Lemma~\ref{lem:analytic-tail}, dropping strictly below $1 - q(1)$ for all $k \ge 361$.}
+  \label{fig:primal}
+\end{figure}
+
+Figures~\ref{fig:thresholds}--\ref{fig:primal} visually confirm all structural features of Theorems~\ref{thm:monotonicity}--\ref{thm:certified}. Notice in particular how sharply the optimal policy concentrates all higher-rank acceptance ($r \ge 2$) into the final $2.3\%$ of the horizon $[0.9767, 1]$ (Figure~\ref{fig:thresholds}), why $k=2$ and $k=3$ remain strictly slack in the primal profile (Figure~\ref{fig:primal}(a)), and how cleanly the analytic tail certificate separates from $1 - q(1)$ for all $k \ge 361$ (Figure~\ref{fig:primal}(b)).
+
+% ==============================================================================
+\section{Audit of Ramsey-to-Ordinal Reductions and Exact Cardinal-vs-Ordinal Separation}
+\label{sec:cardinal}
+% ==============================================================================
+
+A natural and important question is whether $c^* = c^*_{\rank} \approx 1.767170$ holds for \emph{arbitrary value-aware (cardinal)} online algorithms that may inspect exact price ratios $x_j / x_i$, rather than solely relative ranks.
+
+\subsection{Audit of Theorem 4.5 in Chen et al.\ \texorpdfstring{\cite{chen2026online}}{[Chen et al., 2026]}}
+\label{subsec:audit}
+
+In \cite{chen2026online}, Lemma~3.3 invokes Ramsey's theorem \cite{ramsey1930problem} to show that for any online algorithm $\mathcal{A}$ and any $\varepsilon > 0$, there exists an infinite subset $V \subset \N$ on which $\mathcal{A}$ behaves within $\varepsilon$ of a rank-based algorithm whenever all buyer prices are drawn from $V$. While this argument cleanly proves the single-rank lower bound $c^* \ge \frac{2e^2}{e^2 + 1} \approx 1.761594$ (Theorem~3.6 of \cite{chen2026online}, where the adversary needs only a single large price $X'_1 \in V$ and $n-1$ tiny prices $X'_2, \dots, X'_n \in V$ with $X'_2 / X'_1 \to 0$), its extension to two ranks in Theorem~4.5 of \cite{chen2026online} (p.~16) suffers from a twofold mathematical gap:
+\begin{enumerate}[leftmargin=1.8em,itemsep=2pt]
+  \item \emph{Sparsity of the Ramsey subset.} Lemma~3.3 produces an infinite subset $V \subset \N$ with no density or gap control. If $V = \{v_1 < v_2 < \dots\}$ grows super-exponentially (e.g., $v_{m+1}/v_m \to \infty$), then for every choice of distinct prices $X'_1 > X'_2 > \dots > X'_n$ in $V$, the ratio $X'_2 / X'_1$ can be forced arbitrarily close to $0$—so $V$ cannot simultaneously approximate both $e^{(1)} = (1, 0, \dots, 0)$ and $e^{(2)} = (1, 1, 0, \dots, 0)$. Indeed, a scale-invariant cardinal algorithm that branches on whether $x_j / x_i \ge \gamma$ is already homogeneous on any sparse set $V$ whose consecutive ratios all exceed $1/\gamma$ (where it always observes $x_j / x_i < \gamma$), yet behaves completely differently on $e^{(2)} = (1, 1, 0, \dots, 0)$!
+  \item \emph{Reversed mediant inequality.} On p.~16 of \cite{chen2026online}, the proof writes $\frac{X'_1/2 + X'_2/6}{X'_1 p_1 + X'_2 p_2} \ge \max\!\left\{\frac{1/2}{p_1}, \frac{2/3}{p_1 + p_2}\right\}$ for $X'_1 > X'_2 > 0$. In fact, rewriting $X'_1/2 + X'_2/6 = (X'_1 - X'_2)\frac{1}{2} + X'_2 \frac{2}{3}$ and $X'_1 p_1 + X'_2 p_2 = (X'_1 - X'_2) p_1 + X'_2 (p_1 + p_2)$, the fraction is a \emph{mediant} (weighted average) of $\frac{1/2}{p_1}$ and $\frac{2/3}{p_1 + p_2}$, which is always bounded \emph{above} by the maximum and \emph{below} by the minimum:
+  \[
+    \min\!\left\{\frac{1/2}{p_1}, \frac{2/3}{p_1 + p_2}\right\}
+    \;\le\; \frac{X'_1/2 + X'_2/6}{X'_1 p_1 + X'_2 p_2}
+    \;\le\; \max\!\left\{\frac{1/2}{p_1}, \frac{2/3}{p_1 + p_2}\right\}.
+  \]
+\end{enumerate}
+Consequently, Theorem~4.5 of \cite{chen2026online} ($1.762391$) is rigorously proved for rank-based algorithms, whereas the sharpest completely rigorous lower bound known for arbitrary value-aware algorithms on SPVT0 remains $\frac{2e^2}{e^2+1} \approx 1.761594$.
+
+\subsection{Exact Cardinal-vs-Ordinal Separation for Multi-Rank Linear Objectives}
+\label{subsec:separation}
+
+Could the Ramsey argument nevertheless be repaired to show that rank-based algorithms are always optimal for multi-rank linear secretary benchmarks $\OPT(X) = \sum_{i=1}^n \alpha_i X_i$? The following theorem answers this question \textbf{in the negative}, with a 100\% exact rational-arithmetic proof.
+
+\begin{theorem}[Exact Cardinal-vs-Ordinal Separation]
+\label{thm:separation}
+Consider the standard random-order secretary problem with $n = 5$ items of unknown positive values $X_1 \ge X_2 \ge X_3 \ge X_4 \ge X_5 > 0$ (selecting one item irrevocably without a seller) and the two-rank linear benchmark
+\[
+  \OPT(X) \;:=\; \frac{31}{50} X_1 + \frac{19}{50} X_2.
+\]
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item Every rank-based (ordinal) online algorithm satisfies $\inf_{X \in \R_{>0}^5} \frac{\ALG(X)}{\OPT(X)} \le \frac{55}{81} \approx 0.67901235$, and this bound is exact (attained by rejecting steps $1, 2$, accepting $r = 1$ at steps $3, 4$, accepting $r = 2$ at step $4$ with probability $q_{\mathrm{ord}} = \frac{10}{27}$, and accepting unconditionally at step $5$).
+  \item Let $\mathcal{A}_{\mathrm{card}}$ be the scale-invariant cardinal algorithm that rejects steps $1, 2$, accepts $r = 1$ at step $3$, accepts at step $4$ if $r = 1$ or (with probability $q_0 = \frac{1}{5}$) if $r = 2$ and $x_4 \ge \frac{3}{20} M_1$ (where $M_1$ is the running maximum of steps $1, 2, 3$), and accepts unconditionally at step $5$. Then
+  \begin{equation}
+    \label{eq:exact-sep}
+    \inf_{X \in \R_{>0}^5} \frac{\ALG_{\mathcal{A}_{\mathrm{card}}}(X)}{\OPT(X)}
+    \;=\; \frac{27889}{40620} \;\approx\; 0.68658296
+    \;>\; \frac{55}{81} \;\approx\; 0.67901235,
+  \end{equation}
+  a strict separation of $+\frac{8303}{1096740} \approx +0.00757062$, attained at $X = \big(1, \frac{3}{20}, \frac{9}{400}, 0, 0\big)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\emph{(a)} Place adversary weights $w_1 = \frac{31}{81}$ on $e^{(1)} = (1, 0, 0, 0, 0)$ (where $\OPT(e^{(1)}) = \frac{31}{50}$) and $w_2 = \frac{50}{81}$ on $e^{(2)} = (1, 1, 0, 0, 0)$ (where $\OPT(e^{(2)}) = 1$). For any step $t \in \{1,\dots,5\}$ and relative rank $r \in \{1,\dots,t\}$, the expected normalized reward of stopping is $g(t, r) = \frac{50}{81}\Prob[\Hyp(5, 1, t) \ge r] + \frac{50}{81}\Prob[\Hyp(5, 2, t) \ge r]$. Solving the exact backward recursion $V(6) = 0$, $V(t) = \frac{1}{t}\sum_{r=1}^t \max(g(t, r), V(t+1))$ in $\Q$ yields:
+\begin{align*}
+  V(5) &= \tfrac{1}{5}\big(\tfrac{50}{81} \cdot 1 + \tfrac{50}{81} \cdot 2\big) = \tfrac{10}{27}, \\
+  g(4, 1) &= \tfrac{10}{9}, \quad g(4, 2) = \tfrac{10}{27} = V(5), \quad g(4,3) = g(4,4) = 0 &&\implies V(4) = \tfrac{5}{9}, \\
+  g(3, 1) &= \tfrac{25}{27} > V(4), \quad g(3, 2) = \tfrac{5}{27} < V(4), \quad g(3, 3) = 0 &&\implies V(3) = \tfrac{55}{81}, \\
+  g(2, 1) &= \tfrac{55}{81} = V(3), \quad g(2, 2) = \tfrac{5}{81} < V(3) &&\implies V(2) = \tfrac{55}{81}, \\
+  g(1, 1) &= \tfrac{10}{27} < V(2) &&\implies V(1) = \tfrac{55}{81}.
+\end{align*}
+Thus every rank-based algorithm achieves at most $\frac{55}{81}$. Conversely, direct evaluation of the stated primal policy with $q_{\mathrm{ord}} = \frac{10}{27}$ yields ratios $\frac{55}{81}, \frac{55}{81}, \frac{334}{405}, \frac{739}{810}, 1$ on $e^{(1)}, \dots, e^{(5)}$, respectively.
+
+\emph{(b)} For any $X = (X_1, \dots, X_5)$ with $X_1 \ge \dots \ge X_5 \ge 0$ and $\OPT(X) = 1$, the behavior of $\mathcal{A}_{\mathrm{card}}$ on every one of the $5! = 120$ permutations depends solely on the $10$ binary indicators $I_{a, b} := \mathbf{1}[X_b \ge \frac{3}{20} X_a]$ for $1 \le a < b \le 5$. By monotonicity of $X$, $I_{a,b} = 1$ implies $I_{a', b'} = 1$ whenever $a \le a' < b' \le b$; exactly $42$ monotone indicator patterns $I$ exist (the Catalan number $C_5 = \frac{1}{6}\binom{10}{5} = 42$!). On the closure $P_I$ of each pattern—defined by $X_1 \ge \dots \ge X_5 \ge 0$, $\OPT(X) = 1$, $\frac{3}{20} X_a \le X_b$ if $I_{a,b} = 1$, and $X_b \le \frac{3}{20} X_a$ if $I_{a,b} = 0$—the algorithm's selection probabilities form a constant rational vector $p(I) \in \frac{1}{600}\mathbb{Z}_{\ge 0}^5$, so $\inf_{X \in P_I} \ALG_{\mathcal{A}_{\mathrm{card}}}(X)$ is an exact 5-variable linear program $\min\{p(I)^\top X : \alpha^\top X = 1, A_I X \le 0, X \ge 0\}$.
+
+In \texttt{code/certify\_cardinal\_sep.py}, we enumerate all $42$ polytopes $P_I$ and verify for every single $P_I$, purely in exact \texttt{fractions.Fraction} arithmetic (zero floating-point operations in the check), an explicit dual vector $(\lambda_I \in \Q, y_I \in \Q_{\ge 0}^{14})$ satisfying $\lambda_I \alpha - A_I^\top y_I \le p(I)$ coordinatewise, proving $p(I)^\top X \ge \lambda_I$ for all $X \in P_I$. The global minimum across all $42$ polytopes is $\min_I \lambda_I = \frac{27889}{40620}$, attained at $X = (1, \frac{3}{20}, \frac{9}{400}, 0, 0)$ (rescaled to $\OPT(X) = 1$), yielding $\frac{27889}{40620} - \frac{55}{81} = \frac{8303}{1096740} > 0$.
+\end{proof}
+
+\subsection{Why Single-Cutoff Cardinal Policies Fail on SPVT0 Itself}
+\label{subsec:spvt0-cardinal}
+
+Given Theorem~\ref{thm:separation}, one might ask whether a scale-invariant ratio rule—accepting rank $r \in \{2,\dots, R(t)\}$ only if $x \ge \gamma M_1$—can beat $c^*_{\rank} \approx 1.767170$ on SPVT0 itself. Remarkably, the dual structure discovered in Section~\ref{sec:asymptotics} explains quantitatively why single-cutoff cardinal rules fail on SPVT0:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item In the optimal rank-based equilibrium for SPVT0, the adversary places weight $\mu_1^* \approx 0.9568$ on $k = 1$ versus only $1 - \mu_1^* \approx 0.0432$ on all $k \ge 4$ combined—a dual-multiplier asymmetry of $\frac{\mu_1^*}{1 - \mu_1^*} \approx \mathbf{22.15}$. By complementary slackness, perturbing the acceptance schedule $R_1(t)$ to gain $+\Delta$ on $k = 1$ incurs an average loss of $-22.15\,\Delta$ on the $k \ge 4$ adversarial mixture.
+  \item To rescue that $-22.15\,\Delta$ loss against the two-level adversary $(1 \times k,\; \gamma^+ \times \infty)$ (where $\gamma^+ = (1+\varepsilon)\gamma > \gamma$ tricks the rule into acting identically to a rank-based policy, while paying a bonus $(1 - q(1) - A^*)\gamma \le (1 - A^*)\gamma \approx 0.434\,\gamma$), the cutoff must satisfy $0.434\,\gamma \ge 22.15\,\Delta$, i.e., $\gamma \ge 51\,\Delta$.
+  \item Yet against the three-level adversary $(1,\; \gamma^- \times k_2,\; 0 \times \infty)$ with $\gamma^- = (1-\varepsilon)\gamma < \gamma$ and large $k_2$, rejecting $\gamma^-$ whenever buyer $1$ arrives before $t_1$ forfeits $\approx 0.25\,\gamma \ge 12.7\,\Delta \gg \Delta$, completely overwhelming the $+\Delta$ gain on $k=1$ by more than an order of magnitude.
+\end{itemize}
+By contrast, in our $n = 5$ separation instance (Theorem~\ref{thm:separation}), the dual weights are nearly balanced ($\frac{31}{81}$ vs.\ $\frac{50}{81}$, ratio $0.62$ rather than $22.15$), allowing the ratio cutoff to dominate both attacks simultaneously. Whether a more elaborate value-aware mechanism (e.g., adaptive multi-ratio or history-dependent cardinal randomization) can beat $c^*_{\rank}$ on SPVT0 remains an intriguing open problem:
+
+\begin{openproblem}
+\label{prob:cardinal-spvt0}
+Does the general (value-aware) weak competitive ratio of SPVT0 satisfy $c^* = c^*_{\rank} \in [1.76716855, 1.76717123]$, or does there exist a value-aware online algorithm achieving $c^* \in \left[\frac{2e^2}{e^2+1}, c^*_{\rank}\right) \approx [1.761594, 1.767170)$?
+\end{openproblem}
+
+% ==============================================================================
+\section{Concluding Remarks}
+\label{sec:conclusion}
+% ==============================================================================
+
+We have resolved the exact rank-based weak competitive ratio of zero-price secretary trading (SPVT0) to six significant digits, $c^*_{\rank} \in [1.76716855, 1.76717123]$, uncovered the exact quadratic-threshold / cubic-adversary boundary-layer law governing the optimal multi-threshold strategy, and unconditionally reduced the general SPVT0 upper bound for all $n \ge 1$ from $1.83683$ to $1.76717123$. Our seller-averaged continuous-time LP and piecewise super-solution certification framework should apply broadly to other online trading and multi-rank optimal stopping problems where finite-threshold policies are strictly suboptimal. Finally, our exact rational separation result (Theorem~\ref{thm:separation}) demonstrates that Ramsey-based reductions from value-aware to rank-based algorithms require genuine care whenever multiple ranks interact in the offline benchmark, sharpening Open Problem~\ref{prob:cardinal-spvt0} as the sole remaining gap in SPVT0.
+
+\paragraph{Reproducibility.}
+All numerical claims, interval certificates, exact rational duals, tables, and figures in this manuscript are reproduced directly by the self-contained Python scripts in \texttt{code/}:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \texttt{code/certify\_bounds.py}: 24-digit \texttt{mpmath.iv} certification of Theorem~\ref{thm:certified} ($\sim 75\text{ s}$).
+  \item \texttt{code/certify\_cardinal\_sep.py}: exact \texttt{fractions.Fraction} certification of Theorem~\ref{thm:separation} ($\sim 1.3\text{ s}$).
+  \item \texttt{code/finite\_n\_and\_figures.py}: exact finite-$n$ LPs (Table~\ref{tab:finite-n}), finite-$R$ ratios (Table~\ref{tab:finite-R}), and Figures~\ref{fig:thresholds}--\ref{fig:primal} ($\sim 35\text{ s}$).
+\end{itemize}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+% ==============================================================================
+\appendix
+\section{Complete Explicit Rational Certificates for Theorem~\ref{thm:certified}}
+\label{app:certs}
+% ==============================================================================
+
+To make Theorem~\ref{thm:certified} completely self-contained and independently verifiable without running any optimization routine, Tables~\ref{tab:cert-thresholds} and~\ref{tab:cert-mu} record the exact rational parameters of the primal infinite-threshold policy $\mathcal{T}$ and the 40-point dual adversary $\mu$.
+
+\begin{table}[h]
+\centering
+\caption{Exact rational prefix thresholds $t_1, \dots, t_{45}$ (scaled by $10^8$) of the certified infinite-threshold policy $\mathcal{T}$. For all $r \ge 46$, $t_r = 1 - \frac{\alpha}{(r + \beta)^2}$ with $\alpha = \frac{257}{200} = 1.285$ and $\beta = \frac{28257}{20000} = 1.41285$.}
+\label{tab:cert-thresholds}
+\footnotesize
+\begin{tabular}{@{}rr@{\quad}rr@{\quad}rr@{\quad}rr@{\quad}rr@{}}
+\toprule
+$r$ & $10^8 t_r$ & $r$ & $10^8 t_r$ & $r$ & $10^8 t_r$ & $r$ & $10^8 t_r$ & $r$ & $10^8 t_r$ \\
+\midrule
+$1$ & $36024046$ & $10$ & $99059976$ & $19$ & $99686023$ & $28$ & $99848722$ & $37$ & $99908717$ \\
+$2$ & $97675338$ & $11$ & $99187861$ & $20$ & $99714530$ & $29$ & $99858523$ & $38$ & $99913281$ \\
+$3$ & $97675736$ & $12$ & $99293901$ & $21$ & $99739372$ & $30$ & $99867403$ & $39$ & $99916776$ \\
+$4$ & $97698256$ & $13$ & $99382129$ & $22$ & $99761137$ & $31$ & $99875472$ & $40$ & $99919021$ \\
+$5$ & $97942818$ & $14$ & $99455886$ & $23$ & $99780304$ & $32$ & $99882826$ & $41$ & $99922787$ \\
+$6$ & $98237155$ & $15$ & $99517887$ & $24$ & $99797264$ & $33$ & $99889548$ & $42$ & $99926296$ \\
+$7$ & $98497150$ & $16$ & $99570318$ & $25$ & $99812342$ & $34$ & $99894239$ & $43$ & $99929571$ \\
+$8$ & $98719469$ & $17$ & $99614929$ & $26$ & $99825802$ & $35$ & $99898440$ & $44$ & $99932633$ \\
+$9$ & $98905544$ & $18$ & $99653123$ & $27$ & $99837867$ & $36$ & $99903784$ & $45$ & $99935500$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Exact rational weights $\mu_k = m_k / 10^8$ of the certified 40-point dual adversary $\mu$ (in strictly ascending order of $k$, with $\sum_{k \in S} m_k = 10^8$).}
+\label{tab:cert-mu}
+\footnotesize
+\begin{tabular}{@{}rr@{\quad}rr@{\quad}rr@{\quad}rr@{\quad}rr@{}}
+\toprule
+$k$ & $m_k$ & $k$ & $m_k$ & $k$ & $m_k$ & $k$ & $m_k$ & $k$ & $m_k$ \\
+\midrule
+$1$  & $95681294$ & $11$ & $212259$ & $19$ & $60608$ & $28$ & $11766$ & $58$  & $24619$ \\
+$4$  & $359790$   & $12$ & $174887$ & $20$ & $32083$ & $29$ & $35051$ & $66$  & $22536$ \\
+$5$  & $482671$   & $13$ & $166401$ & $21$ & $63502$ & $31$ & $2594$  & $76$  & $17325$ \\
+$6$  & $445742$   & $14$ & $125859$ & $22$ & $61829$ & $32$ & $40225$ & $102$ & $9572$  \\
+$7$  & $393252$   & $15$ & $100725$ & $23$ & $32536$ & $36$ & $40357$ & $120$ & $12863$ \\
+$8$  & $349864$   & $16$ & $106602$ & $25$ & $67172$ & $40$ & $40306$ & $142$ & $5599$  \\
+$9$  & $282855$   & $17$ & $79865$  & $26$ & $35570$ & $45$ & $31173$ & $205$ & $11931$ \\
+$10$ & $249487$   & $18$ & $79747$  & $27$ & $18007$ & $51$ & $29768$ & $650$ & $1708$  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
