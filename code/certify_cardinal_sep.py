@@ -1,5 +1,5 @@
 """
-100% Exact Rational Arithmetic (fractions.Fraction) Certification of Theorem 5:
+100% Exact Rational Arithmetic (fractions.Fraction) Certification of Theorem 6.1:
   Cardinal-vs-Ordinal Separation for Multi-Rank Linear Secretary Objectives.
 
 Instance: n = 5 buyers, X_1 >= X_2 >= X_3 >= X_4 >= X_5 >= 0,
@@ -18,7 +18,7 @@ Part B: Explicit scale-invariant cardinal algorithm A_card:
   nonempty ratio-comparison polytopes P_I covering R_{>0}^5. On each polytope P_I,
   we compute exact rational LP dual multipliers (lambda_I, y_I >= 0) and verify
   EXACTLY in fractions.Fraction arithmetic that:
-    lambda_I * alpha_j + (A_I^T y_I)_j <= p_j(I)   for all j = 1..5,
+    lambda_I * alpha_j - (A_I^T y_I)_j <= p_j(I)   for all j = 1..5,
   yielding an exact rational universal lower bound > 0.68658296 > 55/81!
 """
 
@@ -383,7 +383,7 @@ def certify_exact_cardinal_polytopes():
 
 
 if __name__ == "__main__":
-    print("=== 100% EXACT RATIONAL CERTIFICATION OF THEOREM 5 (fractions.Fraction) ===")
+    print("=== 100% EXACT RATIONAL CERTIFICATION OF THEOREM 6.1 (fractions.Fraction) ===")
     ord_res = certify_exact_ordinal_optimum()
     card_res = certify_exact_cardinal_polytopes()
     out_path = os.path.join(os.path.dirname(__file__), "certified_cardinal_sep.json")

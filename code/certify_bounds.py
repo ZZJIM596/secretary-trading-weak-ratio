@@ -1,5 +1,5 @@
 """
-Rigorous interval-arithmetic certification of Theorem 4 for SPVT0:
+Rigorous interval-arithmetic certification of Theorem 5.1 for SPVT0:
   - Certified Dual Lower Bound on c*_rank via an explicit 40-point rational adversary
     and an exact closed-form piecewise super-solution of the backward Bellman ODE.
   - Certified Primal Upper Bound on c_n <= c*_rank (for ALL n >= 1 and ALL online
@@ -300,11 +300,11 @@ def certify_primal_upper_bound(K0=360, R_step=15000):
 
     B1 = (iv.mpf(1) - t1) ** (K_tail + 1)
     base2 = e_iv * k_iv * (iv.mpf(1) - t2) / iv.mpf(K_tail - R0 + 1)
-    assert base2.b < 1
+    assert base2.b < iv.mpf("0.5")
     B2 = (k_iv + iv.mpf(1)) * (tR0 - t2) * (base2 ** (K_tail - R0 + 1))
     base3a = iv.mpf(2) * e_iv * (iv.mpf(1) - tR0)
-    assert base3a.b < 1
-    B3a = (k_iv + iv.mpf(1)) * (iv.mpf(1) - tR0) * (base3a ** (K_tail // 2))
+    assert base3a.b < iv.mpf("0.25")
+    B3a = (k_iv + iv.mpf(1)) * (iv.mpf(1) - tR0) * (base3a ** ((k_iv - iv.mpf(1)) / iv.mpf(2)))
     assert (iv.mpf(2) * e_iv * al / k_iv).b < 1
     B3b = (k_iv + iv.mpf(1)) * iv.mpf(16) * (e_iv ** 2) * (al ** 3) / (k_iv ** 4)
     delta_K = al / ((k_iv + be) ** 2)
@@ -423,7 +423,7 @@ def certify_primal_upper_bound(K0=360, R_step=15000):
 
 
 if __name__ == "__main__":
-    print("=== RIGOROUS INTERVAL CERTIFICATION OF THEOREM 4 (mpmath.iv, 24 dps) ===", flush=True)
+    print("=== RIGOROUS INTERVAL CERTIFICATION OF THEOREM 5.1 (mpmath.iv, 24 dps) ===", flush=True)
     dual_res = certify_dual_lower_bound()
     primal_res = certify_primal_upper_bound(K0=360, R_step=15000)
 
